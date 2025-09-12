@@ -19,7 +19,15 @@ export default function PostCard({ post }: { post: Post }) {
 
       {post.text && <p className="mt-3 text-sm">{post.text}</p>}
 
-      {/* 이미지가 있다면 나중에 <img> or Next/Image 붙일 예정 */}
+      {post.imageUrl && (
+      <div className="mt-3">
+        <img
+          src={post.imageUrl}
+          alt="post image"
+          className="max-h-96 w-full rounded-lg border object-contain bg-gray-50"
+        />
+      </div>
+      )}
 
       <div className="mt-4 flex items-center justify-between text-sm">
         <div className="flex items-center gap-2">
