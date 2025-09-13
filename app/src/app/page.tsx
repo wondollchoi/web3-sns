@@ -1,3 +1,3 @@
 export default function Home() {
-  return <main className="p-8 text-2xl">gm web3-sns 👋</main>;
+  return <main className="p-8 text-2xl"> mommy i'm sleepy </main>;
 }
