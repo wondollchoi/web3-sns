@@ -1,0 +1,12 @@
+{
+    "name": "Post #1 — Sunset Reel",
+    "description": "Creator A’s short reel. Licensed for personal viewing.",
+    "image": "ipfs://bafybeigrx7sno57lyg7hzjusp6yehld7nuk3jeo53dvptzw6gpmgn53o3i/cover.jpg",
+    "animation_url": "ipfs://<CID_OF_MEDIA>/reel.mp4",
+    "attributes": [
+      {"trait_type": "Creator", "value": "CreatorA"},
+      {"trait_type": "Category", "value": "Reel"},
+      {"trait_type": "Edition", "value": "Open-1155"}
+    ]
+  }
+  
