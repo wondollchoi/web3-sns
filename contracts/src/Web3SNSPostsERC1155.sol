@@ -2,6 +2,7 @@
 pragma solidity ^0.8.20;
 
 import "@openzeppelin/contracts/token/ERC1155/ERC1155.sol";
+import "@openzeppelin/contracts/token/ERC1155/IERC1155Receiver.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 import "@openzeppelin/contracts/utils/Pausable.sol";
@@ -11,7 +12,7 @@ import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
  * @title Web3SNSPostsERC1155
  * @notice ERC-1155 기반 게시물 NFT, 배치 전송으로 가스비 절약
  */
-contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
+contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, ReentrancyGuard {
     
     // USDC 토큰 주소
     IERC20 public immutable USDC;
@@ -74,10 +75,10 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
     {
         tokenId = ++currentTokenId;
         
-        // NFT 민팅 (supply=1로 Non-Fungible)
-        _mint(msg.sender, tokenId, 1, "");
+        // 🏦 에스크로: NFT를 컨트랙트가 보관 (1차 판매까지)
+        _mint(address(this), tokenId, 1, "");
         
-        // 현재 소유자 설정
+        // 현재 소유자는 창작자로 기록 (논리적 소유권)
         currentOwner[tokenId] = msg.sender;
         
         // 게시물 정보 저장
@@ -110,8 +111,7 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
             tokenIds[i] = ++currentTokenId;
             amounts[i] = 1;
             
-            // 게시물 정보 저장
-            // 현재 소유자 설정
+            // 현재 소유자는 창작자로 기록 (논리적 소유권)
             currentOwner[tokenIds[i]] = msg.sender;
             
             posts[tokenIds[i]] = Post({
@@ -126,8 +126,8 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
             emit PostCreated(tokenIds[i], msg.sender, contentURIs[i]);
         }
         
-        // 배치 민팅으로 가스비 절약
-        _mintBatch(msg.sender, tokenIds, amounts, "");
+        // 🏦 에스크로: 배치 민팅도 컨트랙트가 보관
+        _mintBatch(address(this), tokenIds, amounts, "");
     }
     
     // ============ 1차 판매 (창작자 → 구매자) ============
@@ -144,6 +144,7 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
         Post storage post = posts[tokenId];
         require(post.isActive, "Post not active");
         require(currentOwner[tokenId] == post.creator, "Not owned by creator");
+        require(msg.sender != post.creator, "Cannot buy your own post");
         
         // USDC 전송 (구매자 → 컨트랙트)
         require(USDC.transferFrom(msg.sender, address(this), INITIAL_PRICE), "USDC transfer failed");
@@ -158,11 +159,10 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
         // 프로토콜 수익 누적
         protocolRevenue += protocolAmount;
         
-        // NFT 전송 (창작자 → 구매자)
-        _safeTransferFrom(post.creator, msg.sender, tokenId, 1, "");
+        // 🏦 에스크로: 컨트랙트에서 구매자로 NFT 전송 (승인 필요없음!)
+        _safeTransferFrom(address(this), msg.sender, tokenId, 1, "");
         
-        // 현재 소유자 업데이트
-        currentOwner[tokenId] = msg.sender;
+        // 현재 소유자는 _update 훅에서 자동 업데이트됨
         
         // 현재 가격 업데이트 (AMM 시작점)
         post.currentPrice = INITIAL_PRICE;
@@ -213,11 +213,10 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
             emit PostTraded(tokenId, post.creator, msg.sender, INITIAL_PRICE);
         }
         
-        // 개별 전송 (ERC-1155 배치 전송은 같은 from 주소에서만 가능)
+        // 🏦 에스크로: 컨트랙트에서 구매자로 개별 전송 (승인 필요없음!)
         for (uint256 i = 0; i < length; i++) {
-            _safeTransferFrom(creators[i], msg.sender, tokenIds[i], 1, "");
-            // 현재 소유자 업데이트
-            currentOwner[tokenIds[i]] = msg.sender;
+            _safeTransferFrom(address(this), msg.sender, tokenIds[i], 1, "");
+            // 현재 소유자는 _update 훅에서 자동 업데이트됨
         }
         emit BatchTraded(tokenIds, address(0), msg.sender); // creators 주소는 여러개라 0으로 표시
     }
@@ -250,6 +249,10 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
         address tokenOwner = _findTokenOwner(tokenId);
         require(tokenOwner != post.creator, "Buy from creator first");
         require(tokenOwner != msg.sender, "Cannot buy from yourself");
+        
+        // ⚠️ 2차 거래는 개인 소유자가 승인해야 함 (에스크로 아님)
+        require(isApprovedForAll(tokenOwner, address(this)), 
+                "Owner must approve contract first. Call setApprovalForAll.");
         
         uint256 currentPrice = getCurrentPrice(tokenId);
         
@@ -367,9 +370,9 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
     function getUserPosts(address user) external view returns (uint256[] memory ownedTokens) {
         uint256 count = 0;
         
-        // 먼저 개수 세기
+        // 🏦 에스크로 방식: currentOwner 기반으로 개수 세기
         for (uint256 i = 1; i <= currentTokenId; i++) {
-            if (balanceOf(user, i) > 0) {
+            if (currentOwner[i] == user) {
                 count++;
             }
         }
@@ -379,37 +382,95 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
         uint256 index = 0;
         
         for (uint256 i = 1; i <= currentTokenId; i++) {
-            if (balanceOf(user, i) > 0) {
+            if (currentOwner[i] == user) {
                 ownedTokens[index] = i;
                 index++;
             }
         }
     }
+    
+    /**
+     * @notice 특정 토큰의 거래 가능 여부 확인 (승인 상태 체크)
+     * @param tokenId 확인할 토큰 ID
+     * @return isTradeable 거래 가능 여부
+     * @return owner 현재 소유자
+     * @return needsApproval 승인 필요 여부
+     */
+    function checkTradeable(uint256 tokenId) external view returns (
+        bool isTradeable,
+        address owner,
+        bool needsApproval
+    ) {
+        require(posts[tokenId].creator != address(0), "Token does not exist");
+        
+        owner = currentOwner[tokenId];
+        needsApproval = !isApprovedForAll(owner, address(this));
+        isTradeable = posts[tokenId].isActive && !needsApproval;
+    }
 
     // ============ 전송 훅 - 모든 전송 경로에서 currentOwner 자동 업데이트 ============
     
     /**
-     * @notice 모든 토큰 전송 후 자동으로 호출되는 훅
+     * @notice 모든 토큰 전송 시 자동으로 호출되는 훅 (OpenZeppelin v5)
      * @dev OpenSea, MetaMask, 외부 dApp에서의 직접 전송도 추적
      */
-    function _afterTokenTransfer(
-        address operator,
+    function _update(
         address from,
         address to,
         uint256[] memory ids,
-        uint256[] memory amounts,
-        bytes memory data
+        uint256[] memory values
     ) internal override {
-        super._afterTokenTransfer(operator, from, to, ids, amounts, data);
+        super._update(from, to, ids, values);
         
-        // burn이 아닌 경우에만 소유자 업데이트
-        if (to != address(0)) {
+        // 🏦 에스크로 민팅 (0 → 컨트랙트)은 currentOwner 업데이트 안함
+        // 실제 거래 (컨트랙트 → 사용자, 사용자 → 사용자)만 업데이트
+        if (to != address(0) && !(from == address(0) && to == address(this))) {
             for (uint256 i = 0; i < ids.length; i++) {
-                // NFT는 supply=1이므로 amounts[i] == 1인 경우만 처리
-                if (amounts[i] == 1) {
-                    currentOwner[ids[i]] = to;
+                // NFT는 supply=1이므로 values[i] == 1인 경우만 처리
+                if (values[i] == 1) {
+                    currentOwner[ids[i]] = to; // ✅ 실제 거래시만 업데이트!
                 }
             }
         }
+    }
+    
+    // ============ IERC1155Receiver 구현 (에스크로를 위해 필요) ============
+    
+    /**
+     * @notice ERC-1155 single transfer 수신 시 호출
+     */
+    function onERC1155Received(
+        address,
+        address,
+        uint256,
+        uint256,
+        bytes memory
+    ) public virtual override returns (bytes4) {
+        return this.onERC1155Received.selector;
+    }
+    
+    /**
+     * @notice ERC-1155 batch transfer 수신 시 호출
+     */
+    function onERC1155BatchReceived(
+        address,
+        address,
+        uint256[] memory,
+        uint256[] memory,
+        bytes memory
+    ) public virtual override returns (bytes4) {
+        return this.onERC1155BatchReceived.selector;
+    }
+    
+    /**
+     * @notice 지원하는 인터페이스 확인
+     */
+    function supportsInterface(bytes4 interfaceId) 
+        public 
+        view 
+        override(ERC1155, IERC165) 
+        returns (bool) 
+    {
+        return interfaceId == type(IERC1155Receiver).interfaceId || super.supportsInterface(interfaceId);
     }
 }
