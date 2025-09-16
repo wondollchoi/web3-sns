@@ -270,11 +270,8 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
         // 현재 소유자에게 90% 지급
         require(USDC.transfer(tokenOwner, sellerAmount), "Seller payment failed");
         
-        // NFT 전송
+        // NFT 전송 (훅에서 자동으로 currentOwner 업데이트됨)
         _safeTransferFrom(tokenOwner, msg.sender, tokenId, 1, "");
-        
-        // 현재 소유자 업데이트
-        currentOwner[tokenId] = msg.sender;
         
         // 가격 및 거래량 업데이트
         post.currentPrice = currentPrice;
@@ -315,12 +312,8 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
             amounts[i] = 1; // 각 NFT는 supply=1
         }
         
+        // 배치 전송 (훅에서 자동으로 currentOwner 업데이트됨)
         _safeBatchTransferFrom(from, to, tokenIds, amounts, "");
-        
-        // 현재 소유자 업데이트
-        for (uint256 i = 0; i < tokenIds.length; i++) {
-            currentOwner[tokenIds[i]] = to;
-        }
         
         emit BatchTraded(tokenIds, from, to);
     }
@@ -349,6 +342,7 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
     
     function getPostInfo(uint256 tokenId) external view returns (
         address creator,
+        address owner,           // 🆕 현재 소유자 추가
         string memory contentURI,
         uint256 currentPrice,
         bool isActive,
@@ -358,6 +352,7 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
         Post memory post = posts[tokenId];
         return (
             post.creator,
+            currentOwner[tokenId],   // 🆕 현재 소유자 반환
             post.contentURI,
             getCurrentPrice(tokenId),
             post.isActive,
@@ -387,6 +382,33 @@ contract Web3SNSPostsERC1155 is ERC1155, Ownable, Pausable, ReentrancyGuard {
             if (balanceOf(user, i) > 0) {
                 ownedTokens[index] = i;
                 index++;
+            }
+        }
+    }
+
+    // ============ 전송 훅 - 모든 전송 경로에서 currentOwner 자동 업데이트 ============
+    
+    /**
+     * @notice 모든 토큰 전송 후 자동으로 호출되는 훅
+     * @dev OpenSea, MetaMask, 외부 dApp에서의 직접 전송도 추적
+     */
+    function _afterTokenTransfer(
+        address operator,
+        address from,
+        address to,
+        uint256[] memory ids,
+        uint256[] memory amounts,
+        bytes memory data
+    ) internal override {
+        super._afterTokenTransfer(operator, from, to, ids, amounts, data);
+        
+        // burn이 아닌 경우에만 소유자 업데이트
+        if (to != address(0)) {
+            for (uint256 i = 0; i < ids.length; i++) {
+                // NFT는 supply=1이므로 amounts[i] == 1인 경우만 처리
+                if (amounts[i] == 1) {
+                    currentOwner[ids[i]] = to;
+                }
             }
         }
     }
