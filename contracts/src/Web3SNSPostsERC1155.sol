@@ -33,10 +33,14 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
     struct Post {
         address creator;        // 창작자
         string contentURI;      // 메타데이터 URI
-        uint256 currentPrice;   // 현재 가격
+        uint256 currentPrice;   // 현재 가격 (0 = 비매품)
+        bool isForSale;         // 🛒 판매 여부
         bool isActive;          // 활성 상태
         uint256 createdAt;      // 생성 시간
         uint256 totalSupply;    // 총 공급량 (기본 1, Non-Fungible)
+        uint256 totalAdRevenue; // 💰 누적 광고 수익
+        uint256 dailyViews;     // 📊 일일 조회수
+        uint256 lastRevenueUpdate; // ⏰ 마지막 수익 업데이트 시간
     }
     
     // 토큰 ID별 게시물 정보
@@ -44,6 +48,16 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
     
     // AMM 풀 정보 (간단한 bonding curve)
     mapping(uint256 => uint256) public totalVolumeUSDC; // 총 거래량
+    
+    // 💰 광고 수익 시스템
+    mapping(uint256 => uint256) public pendingAdRevenue; // 대기 중인 광고 수익
+    mapping(uint256 => uint256) public claimedAdRevenue; // 이미 출금된 광고 수익
+    mapping(address => uint256) public totalOwnerRevenue; // 소유자별 총 수익
+    
+    // 📊 게시물 성과 지표
+    mapping(uint256 => uint256) public totalViews; // 총 조회수
+    mapping(uint256 => uint256) public weeklyViews; // 주간 조회수
+    mapping(uint256 => uint256) public lastViewUpdate; // 마지막 조회수 업데이트
     
     // 프로토콜 수익
     uint256 public protocolRevenue;
@@ -54,6 +68,17 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
     event RoyaltyPaid(uint256 indexed tokenId, address indexed creator, uint256 amount);
     event NetworkFeePaid(uint256 indexed tokenId, uint256 amount);
     event BatchTraded(uint256[] tokenIds, address indexed from, address indexed to);
+    
+    // 💰 광고 수익 이벤트
+    event AdRevenueAdded(uint256 indexed tokenId, uint256 amount, uint256 views);
+    event AdRevenueClaimed(uint256 indexed tokenId, address indexed owner, uint256 amount);
+    event ViewsUpdated(uint256 indexed tokenId, uint256 dailyViews, uint256 totalViews);
+    event PriceUpdatedByRevenue(uint256 indexed tokenId, uint256 oldPrice, uint256 newPrice, uint256 revenue);
+    
+    // 🛒 판매 관련 이벤트
+    event PostEnabledForSale(uint256 indexed tokenId, address indexed owner, uint256 price);
+    event PostDisabledFromSale(uint256 indexed tokenId, address indexed owner);
+    event PostSold(uint256 indexed tokenId, address indexed seller, address indexed buyer, uint256 price);
     
     constructor(address _usdc, string memory _baseURI) 
         ERC1155(_baseURI) 
@@ -75,20 +100,22 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
     {
         tokenId = ++currentTokenId;
         
-        // 🏦 에스크로: NFT를 컨트랙트가 보관 (1차 판매까지)
-        _mint(address(this), tokenId, 1, "");
-        
-        // 현재 소유자는 창작자로 기록 (논리적 소유권)
+        // 💎 창작자가 직접 소유 (기본 방식)
+        _mint(msg.sender, tokenId, 1, "");
         currentOwner[tokenId] = msg.sender;
         
-        // 게시물 정보 저장
+        // 게시물 정보 저장 (기본적으로 판매 비활성화)
         posts[tokenId] = Post({
             creator: msg.sender,
             contentURI: contentURI,
-            currentPrice: INITIAL_PRICE,
+            currentPrice: 0,        // 🚫 0 = 비매품
+            isForSale: false,       // 🚫 판매 비활성화
             isActive: true,
             createdAt: block.timestamp,
-            totalSupply: 1
+            totalSupply: 1,
+            totalAdRevenue: 0,      // 💰 광고 수익 초기화
+            dailyViews: 0,          // 📊 조회수 초기화
+            lastRevenueUpdate: block.timestamp
         });
         
         emit PostCreated(tokenId, msg.sender, contentURI);
@@ -117,10 +144,14 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
             posts[tokenIds[i]] = Post({
                 creator: msg.sender,
                 contentURI: contentURIs[i],
-                currentPrice: INITIAL_PRICE,
+                currentPrice: 0,        // 🚫 0 = 비매품
+                isForSale: false,       // 🚫 판매 비활성화
                 isActive: true,
                 createdAt: block.timestamp,
-                totalSupply: 1
+                totalSupply: 1,
+                totalAdRevenue: 0,      // 💰 광고 수익 초기화
+                dailyViews: 0,          // 📊 조회수 초기화
+                lastRevenueUpdate: block.timestamp
             });
             
             emit PostCreated(tokenIds[i], msg.sender, contentURIs[i]);
@@ -130,7 +161,67 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
         _mintBatch(address(this), tokenIds, amounts, "");
     }
     
-    // ============ 1차 판매 (창작자 → 구매자) ============
+    // ============ 판매 관리 기능 ============
+    
+    /**
+     * @notice 게시물 판매 시작 (소유자만 가능)
+     * @param tokenId 게시물 토큰 ID
+     * @param price 판매 가격 (USDC)
+     */
+    function enableSale(uint256 tokenId, uint256 price) 
+        external 
+        whenNotPaused 
+    {
+        require(currentOwner[tokenId] == msg.sender, "Not the owner");
+        require(!posts[tokenId].isForSale, "Already for sale");
+        require(price > 0, "Price must be positive");
+        require(posts[tokenId].isActive, "Post not active");
+        
+        Post storage post = posts[tokenId];
+        post.currentPrice = price;
+        post.isForSale = true;
+        
+        emit PostEnabledForSale(tokenId, msg.sender, price);
+    }
+    
+    /**
+     * @notice 게시물 판매 중단 (소유자만 가능)
+     * @param tokenId 게시물 토큰 ID
+     */
+    function disableSale(uint256 tokenId) 
+        external 
+        whenNotPaused 
+    {
+        require(currentOwner[tokenId] == msg.sender, "Not the owner");
+        require(posts[tokenId].isForSale, "Not for sale");
+        
+        Post storage post = posts[tokenId];
+        post.currentPrice = 0;
+        post.isForSale = false;
+        
+        emit PostDisabledFromSale(tokenId, msg.sender);
+    }
+    
+    /**
+     * @notice 판매 가격 변경 (소유자만 가능)
+     * @param tokenId 게시물 토큰 ID
+     * @param newPrice 새로운 판매 가격
+     */
+    function updateSalePrice(uint256 tokenId, uint256 newPrice) 
+        external 
+        whenNotPaused 
+    {
+        require(currentOwner[tokenId] == msg.sender, "Not the owner");
+        require(posts[tokenId].isForSale, "Not for sale");
+        require(newPrice > 0, "Price must be positive");
+        
+        uint256 oldPrice = posts[tokenId].currentPrice;
+        posts[tokenId].currentPrice = newPrice;
+        
+        emit PostEnabledForSale(tokenId, msg.sender, newPrice);
+    }
+
+    // ============ 구매 기능 (1차/2차 동일) ============
     
     /**
      * @notice 창작자로부터 직접 구매 (초기 가격 10 USDC)
@@ -224,14 +315,23 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
     // ============ 2차 거래 (AMM 풀) ============
     
     /**
-     * @notice AMM 기반 2차 거래 가격 계산
+     * @notice 💰 광고 수익 + 거래량 기반 가격 계산 (투자 가치 반영)
      */
     function getCurrentPrice(uint256 tokenId) public view returns (uint256) {
+        Post memory post = posts[tokenId];
         uint256 volume = totalVolumeUSDC[tokenId];
-        if (volume == 0) return INITIAL_PRICE;
         
-        // 간단한 bonding curve: price = initialPrice + (volume / 1000)
-        return INITIAL_PRICE + (volume / 1000);
+        // 🔄 기본 AMM 가격 (거래량 기반)
+        uint256 basePrice = INITIAL_PRICE + (volume / 1000);
+        
+        // 💰 광고 수익 기반 프리미엄 (투자 가치)
+        uint256 revenueMultiplier = 1000; // 1 USDC 수익 = 1 USDC 가격 상승
+        uint256 revenuePremium = post.totalAdRevenue / revenueMultiplier;
+        
+        // 📊 조회수 기반 추가 프리미엄 (미래 수익 잠재력)
+        uint256 viewsPremium = totalViews[tokenId] / 10000; // 1만 조회수 = 1 USDC 상승
+        
+        return basePrice + revenuePremium + viewsPremium;
     }
     
     /**
@@ -321,6 +421,116 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
         emit BatchTraded(tokenIds, from, to);
     }
     
+    // ============ 💰 광고 수익 시스템 ============
+    
+    /**
+     * @notice 💰 게시물에 광고 수익 추가 (서버/오라클에서 호출)
+     * @param tokenId 게시물 토큰 ID
+     * @param revenueAmount 광고 수익 금액 (USDC)
+     * @param views 조회수 증가분
+     */
+    function addAdRevenue(uint256 tokenId, uint256 revenueAmount, uint256 views) 
+        external 
+        onlyOwner 
+        nonReentrant 
+    {
+        require(posts[tokenId].creator != address(0), "Post does not exist");
+        require(posts[tokenId].isActive, "Post not active");
+        
+        Post storage post = posts[tokenId];
+        
+        // 💰 광고 수익 추가
+        post.totalAdRevenue += revenueAmount;
+        pendingAdRevenue[tokenId] += revenueAmount;
+        
+        // 📊 조회수 업데이트
+        post.dailyViews = views;
+        totalViews[tokenId] += views;
+        weeklyViews[tokenId] += views;
+        post.lastRevenueUpdate = block.timestamp;
+        lastViewUpdate[tokenId] = block.timestamp;
+        
+        // 🎯 가격 자동 조정 (수익 증가 → 가격 상승)
+        uint256 oldPrice = post.currentPrice;
+        uint256 newPrice = getCurrentPrice(tokenId);
+        post.currentPrice = newPrice;
+        
+        emit AdRevenueAdded(tokenId, revenueAmount, views);
+        emit ViewsUpdated(tokenId, views, totalViews[tokenId]);
+        emit PriceUpdatedByRevenue(tokenId, oldPrice, newPrice, post.totalAdRevenue);
+    }
+    
+    /**
+     * @notice 💸 게시물 소유자가 광고 수익 출금
+     * @param tokenId 게시물 토큰 ID
+     */
+    function claimAdRevenue(uint256 tokenId) 
+        external 
+        nonReentrant 
+    {
+        require(posts[tokenId].creator != address(0), "Post does not exist");
+        require(currentOwner[tokenId] == msg.sender, "Not the owner");
+        
+        uint256 pending = pendingAdRevenue[tokenId];
+        require(pending > 0, "No revenue to claim");
+        
+        // 수익 출금 처리
+        pendingAdRevenue[tokenId] = 0;
+        claimedAdRevenue[tokenId] += pending;
+        totalOwnerRevenue[msg.sender] += pending;
+        
+        // USDC 전송 (광고주가 미리 입금한 수익)
+        require(USDC.transfer(msg.sender, pending), "Revenue transfer failed");
+        
+        emit AdRevenueClaimed(tokenId, msg.sender, pending);
+    }
+    
+    /**
+     * @notice 📊 게시물 투자 정보 조회 (투자자들이 참고)
+     */
+    function getInvestmentInfo(uint256 tokenId) external view returns (
+        uint256 currentPrice,
+        uint256 totalRevenue,
+        uint256 pendingRevenue, 
+        uint256 dailyViews,
+        uint256 totalViewCount,
+        uint256 weeklyViewCount,
+        address tokenOwner,
+        uint256 roi // ROI = 총수익 / 현재가격 * 100
+    ) {
+        Post memory post = posts[tokenId];
+        currentPrice = getCurrentPrice(tokenId);
+        totalRevenue = post.totalAdRevenue;
+        pendingRevenue = pendingAdRevenue[tokenId];
+        dailyViews = post.dailyViews;
+        totalViewCount = totalViews[tokenId];
+        weeklyViewCount = weeklyViews[tokenId];
+        tokenOwner = currentOwner[tokenId];
+        roi = currentPrice > 0 ? (totalRevenue * 10000) / currentPrice : 0; // 100배수로 계산
+    }
+    
+    /**
+     * @notice 🔮 예상 수익률 계산 (투자 의사결정 지원)
+     */
+    function calculateExpectedROI(uint256 tokenId) external view returns (
+        uint256 dailyROI,      // 일일 예상 수익률
+        uint256 weeklyROI,     // 주간 예상 수익률  
+        uint256 monthlyROI     // 월간 예상 수익률
+    ) {
+        Post memory post = posts[tokenId];
+        uint256 price = getCurrentPrice(tokenId);
+        
+        if (price == 0) return (0, 0, 0);
+        
+        // 최근 7일 평균 일일 수익
+        uint256 avgDailyRevenue = weeklyViews[tokenId] > 0 ? 
+            (post.totalAdRevenue * post.dailyViews) / weeklyViews[tokenId] : 0;
+            
+        dailyROI = (avgDailyRevenue * 10000) / price;     // 일일 ROI (100배수)
+        weeklyROI = dailyROI * 7;                         // 주간 ROI  
+        monthlyROI = dailyROI * 30;                       // 월간 ROI
+    }
+    
     // ============ 관리 기능 ============
     
     function withdrawProtocolRevenue() external onlyOwner {
@@ -345,7 +555,7 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
     
     function getPostInfo(uint256 tokenId) external view returns (
         address creator,
-        address owner,           // 🆕 현재 소유자 추가
+        address owner,           // 현재 소유자
         string memory contentURI,
         uint256 currentPrice,
         bool isActive,
@@ -355,12 +565,32 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
         Post memory post = posts[tokenId];
         return (
             post.creator,
-            currentOwner[tokenId],   // 🆕 현재 소유자 반환
+            currentOwner[tokenId],
             post.contentURI,
             getCurrentPrice(tokenId),
             post.isActive,
             totalVolumeUSDC[tokenId],
             post.totalSupply
+        );
+    }
+    
+    /**
+     * @notice 💰 게시물 광고 수익 정보 조회 (별도 함수)
+     */
+    function getPostRevenueInfo(uint256 tokenId) external view returns (
+        uint256 totalAdRevenue,  // 💰 누적 광고 수익
+        uint256 pendingRevenue,  // 💸 출금 대기 수익
+        uint256 dailyViews,      // 📊 일일 조회수
+        uint256 totalViewCount,  // 📈 총 조회수
+        uint256 weeklyViewCount  // 📅 주간 조회수
+    ) {
+        Post memory post = posts[tokenId];
+        return (
+            post.totalAdRevenue,
+            pendingAdRevenue[tokenId],
+            post.dailyViews,
+            totalViews[tokenId],
+            weeklyViews[tokenId]
         );
     }
     
