@@ -7,6 +7,7 @@ import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 import "@openzeppelin/contracts/utils/Pausable.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import "./PostShareToken.sol";
 
 /**
  * @title Web3SNSPostsERC1155
@@ -14,8 +15,9 @@ import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
  */
 contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, ReentrancyGuard {
     
-    // USDC 토큰 주소
+    // 토큰 주소들
     IERC20 public immutable USDC;
+    PostShareToken public immutable PST;
     
     // 토큰 카운터
     uint256 public currentTokenId;
@@ -80,20 +82,22 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
     event PostDisabledFromSale(uint256 indexed tokenId, address indexed owner);
     event PostSold(uint256 indexed tokenId, address indexed seller, address indexed buyer, uint256 price);
     
-    constructor(address _usdc, string memory _baseURI) 
+    constructor(address _usdc, address _pst, string memory _baseURI) 
         ERC1155(_baseURI) 
         Ownable(msg.sender) 
     {
         USDC = IERC20(_usdc);
+        PST = PostShareToken(_pst);
     }
     
     // ============ 게시물 생성 ============
     
     /**
-     * @notice 새 게시물 NFT 생성 (Non-Fungible, supply=1)
+     * @notice 새 게시물 NFT 생성 (Non-Fungible, supply=1) + PST 보상
      * @param contentURI 게시물 메타데이터 URI
+     * @param contentType 콘텐츠 타입 (0=텍스트, 1=이미지, 2=비디오, 3=인터랙티브)
      */
-    function createPost(string memory contentURI) 
+    function createPost(string memory contentURI, uint8 contentType) 
         external 
         whenNotPaused 
         returns (uint256 tokenId) 
@@ -117,6 +121,9 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
             dailyViews: 0,          // 📊 조회수 초기화
             lastRevenueUpdate: block.timestamp
         });
+        
+        // 🪙 PST 게시물 생성 보상
+        PST.distributeCreationReward(msg.sender, contentType);
         
         emit PostCreated(tokenId, msg.sender, contentURI);
     }
@@ -219,6 +226,89 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
         posts[tokenId].currentPrice = newPrice;
         
         emit PostEnabledForSale(tokenId, msg.sender, newPrice);
+    }
+
+    // ============ PST 결제 시스템 ============
+    
+    /**
+     * @notice PST로 게시물 구매 (5% 할인 적용)
+     * @param tokenId 구매할 게시물 토큰 ID
+     */
+    function buyPostWithPST(uint256 tokenId) 
+        external 
+        nonReentrant 
+        whenNotPaused 
+    {
+        Post storage post = posts[tokenId];
+        require(post.isActive, "Post not active");
+        require(post.isForSale, "Post not for sale");
+        require(currentOwner[tokenId] != msg.sender, "Cannot buy your own post");
+        
+        address seller = currentOwner[tokenId];
+        uint256 usdcPrice = post.currentPrice;
+        
+        // PST 가격 계산 (5% 할인 적용)
+        uint256 pstPrice = PST.convertUSDCToPSTPrice(usdcPrice);
+        
+        // PST 전송 (구매자 → 컨트랙트)
+        require(PST.transferFrom(msg.sender, address(this), pstPrice), "PST transfer failed");
+        
+        // PST를 USDC로 환산하여 수익 분배
+        uint256 usdcEquivalent = PST.calculatePSTToUSDC(pstPrice);
+        _distributeTradingRevenue(tokenId, seller, usdcEquivalent, true); // PST 결제
+        
+        // NFT 전송
+        _safeTransferFrom(seller, msg.sender, tokenId, 1, "");
+        
+        // 가격 및 거래량 업데이트
+        totalVolumeUSDC[tokenId] += usdcEquivalent;
+        
+        emit PostSold(tokenId, seller, msg.sender, pstPrice);
+    }
+    
+    /**
+     * @notice 혼합 결제 (PST + USDC)
+     * @param tokenId 구매할 게시물 토큰 ID
+     * @param pstAmount 지불할 PST 수량
+     * @param usdcAmount 지불할 USDC 수량
+     */
+    function buyPostWithMixed(uint256 tokenId, uint256 pstAmount, uint256 usdcAmount) 
+        external 
+        nonReentrant 
+        whenNotPaused 
+    {
+        Post storage post = posts[tokenId];
+        require(post.isActive, "Post not active");
+        require(post.isForSale, "Post not for sale");
+        require(currentOwner[tokenId] != msg.sender, "Cannot buy your own post");
+        
+        address seller = currentOwner[tokenId];
+        uint256 totalPrice = post.currentPrice;
+        
+        // PST를 USDC로 환산
+        uint256 pstToUSDC = PST.calculatePSTToUSDC(pstAmount);
+        uint256 totalPayment = pstToUSDC + usdcAmount;
+        
+        require(totalPayment >= totalPrice, "Insufficient payment");
+        
+        // 토큰 전송들
+        if (pstAmount > 0) {
+            require(PST.transferFrom(msg.sender, address(this), pstAmount), "PST transfer failed");
+        }
+        if (usdcAmount > 0) {
+            require(USDC.transferFrom(msg.sender, address(this), usdcAmount), "USDC transfer failed");
+        }
+        
+        // 수익 분배
+        _distributeTradingRevenue(tokenId, seller, totalPrice, false); // 혼합 결제
+        
+        // NFT 전송
+        _safeTransferFrom(seller, msg.sender, tokenId, 1, "");
+        
+        // 거래량 업데이트
+        totalVolumeUSDC[tokenId] += totalPrice;
+        
+        emit PostSold(tokenId, seller, msg.sender, totalPrice);
     }
 
     // ============ 구매 기능 (1차/2차 동일) ============
@@ -424,12 +514,84 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
     // ============ 💰 광고 수익 시스템 ============
     
     /**
-     * @notice 💰 게시물에 광고 수익 추가 (서버/오라클에서 호출)
+     * @notice 💰 조회수 기반 PST 보상 + 가상 광고 수익 추가
      * @param tokenId 게시물 토큰 ID
-     * @param revenueAmount 광고 수익 금액 (USDC)
      * @param views 조회수 증가분
      */
-    function addAdRevenue(uint256 tokenId, uint256 revenueAmount, uint256 views) 
+    function addViewsAndDistributePST(uint256 tokenId, uint256 views) 
+        external 
+        onlyOwner 
+        nonReentrant 
+    {
+        require(posts[tokenId].creator != address(0), "Post does not exist");
+        require(posts[tokenId].isActive, "Post not active");
+        
+        Post storage post = posts[tokenId];
+        address owner = currentOwner[tokenId];
+        
+        // 📊 조회수 업데이트
+        post.dailyViews = views;
+        totalViews[tokenId] += views;
+        weeklyViews[tokenId] += views;
+        post.lastRevenueUpdate = block.timestamp;
+        lastViewUpdate[tokenId] = block.timestamp;
+        
+        // 🪙 PST 조회수 보상 지급
+        PST.distributeViewReward(owner, views, tokenId);
+        
+        // 💰 PST 보상을 가상 USDC 수익으로 변환 (NFT 가격 반영용)
+        uint256 pstReward = PST.calculateViewReward(views);
+        uint256 fakeUSDCRevenue = PST.convertPSTToFakeUSDCRevenue(pstReward);
+        
+        post.totalAdRevenue += fakeUSDCRevenue;
+        pendingAdRevenue[tokenId] += fakeUSDCRevenue;
+        
+        // 🎯 가격 자동 조정 (보상 증가 → 가격 상승)
+        uint256 oldPrice = post.currentPrice;
+        uint256 newPrice = getCurrentPrice(tokenId);
+        if (post.isForSale) {
+            post.currentPrice = newPrice;
+        }
+        
+        emit AdRevenueAdded(tokenId, fakeUSDCRevenue, views);
+        emit ViewsUpdated(tokenId, views, totalViews[tokenId]);
+        emit PriceUpdatedByRevenue(tokenId, oldPrice, newPrice, post.totalAdRevenue);
+    }
+    
+    /**
+     * @notice 🕐 일일 소유자 보상 지급 (매일 자정 실행)
+     * @param tokenIds 보상을 지급할 게시물 토큰 ID 배열
+     */
+    function distributeDailyOwnerRewards(uint256[] memory tokenIds) 
+        external 
+        onlyOwner 
+        nonReentrant 
+    {
+        for (uint256 i = 0; i < tokenIds.length; i++) {
+            uint256 tokenId = tokenIds[i];
+            require(posts[tokenId].creator != address(0), "Post does not exist");
+            require(posts[tokenId].isActive, "Post not active");
+            
+            address owner = currentOwner[tokenId];
+            if (owner != address(0)) {
+                // 🪙 일일 소유자 보상 지급
+                PST.distributeDailyOwnerReward(owner, tokenId);
+                
+                // 💰 소량의 가상 수익도 추가
+                uint256 fakeRevenue = 50 * 10**4; // 0.5 USDC 상당
+                posts[tokenId].totalAdRevenue += fakeRevenue;
+                pendingAdRevenue[tokenId] += fakeRevenue;
+            }
+        }
+    }
+    
+    /**
+     * @notice 💰 레거시: 실제 광고 수익 추가 (나중에 실제 광고주가 생겼을 때)
+     * @param tokenId 게시물 토큰 ID
+     * @param revenueAmount 실제 광고 수익 금액 (USDC)
+     * @param views 조회수 증가분
+     */
+    function addRealAdRevenue(uint256 tokenId, uint256 revenueAmount, uint256 views) 
         external 
         onlyOwner 
         nonReentrant 
@@ -439,7 +601,7 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
         
         Post storage post = posts[tokenId];
         
-        // 💰 광고 수익 추가
+        // 💰 실제 광고 수익 추가
         post.totalAdRevenue += revenueAmount;
         pendingAdRevenue[tokenId] += revenueAmount;
         
@@ -453,7 +615,9 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
         // 🎯 가격 자동 조정 (수익 증가 → 가격 상승)
         uint256 oldPrice = post.currentPrice;
         uint256 newPrice = getCurrentPrice(tokenId);
-        post.currentPrice = newPrice;
+        if (post.isForSale) {
+            post.currentPrice = newPrice;
+        }
         
         emit AdRevenueAdded(tokenId, revenueAmount, views);
         emit ViewsUpdated(tokenId, views, totalViews[tokenId]);
@@ -531,6 +695,73 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
         monthlyROI = dailyROI * 30;                       // 월간 ROI
     }
     
+    // ============ 내부 헬퍼 함수들 ============
+    
+    /**
+     * @notice 거래 수익 분배 (USDC 또는 PST)
+     * @param tokenId 게시물 토큰 ID
+     * @param seller 판매자 주소
+     * @param amount 거래 금액 (USDC 기준)
+     * @param isPSTPayment PST 결제 여부
+     */
+    function _distributeTradingRevenue(
+        uint256 tokenId, 
+        address seller, 
+        uint256 amount, 
+        bool isPSTPayment
+    ) internal {
+        Post memory post = posts[tokenId];
+        
+        if (seller == post.creator) {
+            // 1차 판매 (창작자 → 구매자)
+            uint256 creatorAmount = (amount * CREATOR_FEE) / 10000; // 90%
+            uint256 protocolAmount = amount - creatorAmount; // 10%
+            
+            if (isPSTPayment) {
+                // PST는 일단 컨트랙트가 보관, 추후 교환소에서 USDC로 교환
+                protocolRevenue += protocolAmount;
+            } else {
+                // USDC 직접 지급
+                require(USDC.transfer(post.creator, creatorAmount), "Creator payment failed");
+                protocolRevenue += protocolAmount;
+            }
+        } else {
+            // 2차 판매 (투자자 → 투자자)
+            uint256 royaltyAmount = (amount * ROYALTY_FEE) / 10000; // 5% 창작자
+            uint256 networkAmount = (amount * NETWORK_FEE) / 10000; // 5% 네트워크
+            uint256 sellerAmount = amount - royaltyAmount - networkAmount; // 90% 판매자
+            
+            if (isPSTPayment) {
+                // PST는 일단 컨트랙트가 보관
+                protocolRevenue += networkAmount;
+            } else {
+                // USDC 직접 지급
+                require(USDC.transfer(post.creator, royaltyAmount), "Royalty payment failed");
+                require(USDC.transfer(seller, sellerAmount), "Seller payment failed");
+                protocolRevenue += networkAmount;
+            }
+        }
+    }
+    
+    /**
+     * @notice PST/USDC 가격 조회 (프론트엔드용)
+     * @param tokenId 게시물 토큰 ID
+     * @return usdcPrice USDC 가격
+     * @return pstPrice PST 가격 (5% 할인 적용)
+     * @return pstRate 현재 PST/USDC 환율
+     */
+    function getPostPrices(uint256 tokenId) external view returns (
+        uint256 usdcPrice,
+        uint256 pstPrice,
+        uint256 pstRate
+    ) {
+        require(posts[tokenId].creator != address(0), "Post does not exist");
+        
+        usdcPrice = posts[tokenId].currentPrice;
+        pstPrice = PST.convertUSDCToPSTPrice(usdcPrice);
+        pstRate = PST.pstPerUSDC();
+    }
+
     // ============ 관리 기능 ============
     
     function withdrawProtocolRevenue() external onlyOwner {
