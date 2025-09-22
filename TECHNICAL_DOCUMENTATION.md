@@ -5,18 +5,18 @@
 ### 전체 구조
 
 ```
-Frontend (Next.js) → Web3 Integration (wagmi, viem) → Smart Contract (Solidity) → Ethereum Blockchain
+Frontend (Next.js) → Web3 Integration (wagmi, viem) → Smart Contracts (Solidity) → Ethereum Blockchain
                                                     ↓
-                                            IPFS (메타데이터) + External APIs (광고 수익)
+                                            IPFS (메타데이터) + PST Token Economy
 
 ```
 
 ### 핵심 컴포넌트
 
-1. **Web3SNSPostsERC1155**: 메인 스마트 컨트랙트
-2. **MockUSDC**: 테스트용 USDC 토큰
-3. **Frontend**: 사용자 인터페이스
-4. **Backend APIs**: 오프체인 데이터 처리
+1. **PostShareToken (PST)**: ERC-20 토큰 경제 시스템
+2. **Web3SNSPostsERC1155**: NFT 메인 스마트 컨트랙트
+3. **Frontend**: PST 연동 사용자 인터페이스
+4. **Backend APIs**: PST 보상 분배 및 데이터 처리
 
 ## 스마트 컨트랙트 설계
 
@@ -31,7 +31,7 @@ struct Post {
     bool isActive;          // 활성 상태
     uint256 createdAt;      // 생성 시간
     uint256 totalSupply;    // 총 공급량 (1, Non-Fungible)
-    uint256 totalAdRevenue; // 누적 광고 수익
+    uint256 totalAdRevenue; // 누적 PST 수익 (USDC 환산)
     uint256 dailyViews;     // 일일 조회수
     uint256 lastRevenueUpdate; // 마지막 수익 업데이트
 }
@@ -40,15 +40,16 @@ struct Post {
 
 ### 핵심 함수
 
-### 1. 민팅 시스템
+### 1. PST 연동 민팅 시스템
 
 ```solidity
-function createPost(string memory contentURI) external returns (uint256 tokenId)
+function createPost(string memory contentURI, uint8 contentType) external returns (uint256 tokenId)
 
 ```
 
 - 게시물을 NFT로 토큰화
 - 창작자가 직접 소유 (기본 상태)
+- PST 토큰 생성 보상 자동 지급
 - 판매 비활성화 상태로 시작
 
 ### 2. 판매 관리
@@ -64,38 +65,43 @@ function updateSalePrice(uint256 tokenId, uint256 newPrice) external
 - 가격 설정 및 수정 기능
 - 권한 검증을 통한 보안 확보
 
-### 3. 거래 시스템
+### 3. PST 기반 거래 시스템
 
 ```solidity
-function buyPost(uint256 tokenId) external
+function buyPost(uint256 tokenId) external         // USDC 결제
+function buyPostWithPST(uint256 tokenId) external  // PST 결제 (5% 할인)
+function buyPostWithMixed(uint256 tokenId, uint256 usdcAmount) external // 혼합 결제
 
 ```
 
-- 1차/2차 판매 통합 처리
+- USDC 및 PST 이중 결제 시스템
+- PST 결제 시 5% 할인 혜택
 - 자동 수익 분배: 창작자 5% + 판매자 90% + 프로토콜 5%
 - 구매 후 판매 상태 자동 비활성화
 
-### 4. 광고 수익 관리
+### 4. PST 보상 관리
 
 ```solidity
-function addAdRevenue(uint256 tokenId, uint256 revenueAmount, uint256 views) external
-function claimAdRevenue(uint256 tokenId) external
+function addViewsAndDistributePST(uint256 tokenId, uint256 views) external
+function distributeDailyOwnerRewards(address user, uint256 tokenId) external
+function addRealAdRevenue(uint256 tokenId, uint256 revenueAmount) external
 
 ```
 
-- 오라클을 통한 광고 수익 데이터 추가
-- 소유자의 수익 출금 기능
-- 투명한 수익 추적 및 분배
+- PST 토큰 조회수 보상 자동 분배
+- 일일 소유자 PST 보상
+- 실제 광고 수익 (하이브리드 단계용)
+- PST를 가상 USDC로 변환하여 NFT 가격 반영
 
 ### 가격 결정 알고리즘
 
 ```solidity
 function getCurrentPrice(uint256 tokenId) public view returns (uint256) {
     uint256 basePrice = INITIAL_PRICE + (volume / 1000);
-    uint256 revenuePremium = post.totalAdRevenue / revenueMultiplier;
+    uint256 pstRevenuePremium = post.totalAdRevenue / revenueMultiplier; // PST 수익의 USDC 환산
     uint256 viewsPremium = totalViews[tokenId] / 10000;
 
-    return basePrice + revenuePremium + viewsPremium;
+    return basePrice + pstRevenuePremium + viewsPremium;
 }
 
 ```
@@ -105,46 +111,49 @@ function getCurrentPrice(uint256 tokenId) public view returns (uint256) {
 ### 창작자 여정
 
 1. **콘텐츠 제작**: 이미지, 영상, 음악 등 디지털 콘텐츠 생성
-2. **NFT 민팅**: createPost() 함수로 NFT 생성 및 직접 소유
-3. **성과 모니터링**: 조회수, 광고 수익, 예상 가치 실시간 확인
-4. **판매 결정**: enableSale() 함수로 원하는 시점에 판매 활성화
-5. **수익 관리**: 판매 수익 + 지속적 로열티 + 광고 수익 수취
+2. **NFT 민팅**: createPost() 함수로 NFT 생성 + PST 생성 보상 수령
+3. **PST 보상 수취**: 조회수 증가 시 자동 PST 보상
+4. **성과 모니터링**: 조회수, PST 수익, 예상 가치 실시간 확인
+5. **판매 결정**: enableSale() 함수로 원하는 시점에 판매 활성화
+6. **수익 관리**: 판매 수익 + 지속적 로열티 + PST 보상
 
 ### 투자자 여정
 
 1. **탐색**: 마켓플레이스에서 게시물 브라우징
-2. **분석**: 조회수, 광고 수익, ROI 등 데이터 분석
-3. **투자 결정**: 판매 중인 게시물 중 선택하여 구매
-4. **수익 창출**: 광고 수익 수취 및 재판매를 통한 차익 실현
-5. **포트폴리오 관리**: 여러 NFT 보유를 통한 수익 다각화
+2. **분석**: 조회수, PST 수익, ROI 등 데이터 분석
+3. **결제 선택**: USDC 또는 PST (5% 할인) 결제 방식 선택
+4. **투자 실행**: 판매 중인 게시물 구매
+5. **수익 창출**: PST 보상 + 광고 수익 수취
+6. **포트폴리오 관리**: 여러 NFT 보유를 통한 수익 다각화
 
 ## 경제 모델
 
-### 토큰 경제 부트스트래핑
+### PST 기반 토큰 경제
 
-**Phase 1 (초기 3-6개월)**: 플랫폼 토큰(SNS) 인센티브
+**Phase 1 (초기 3-6개월)**: PST 토큰 인센티브
 
-- 조회수 기반 토큰 보상: 1000 views = 10 SNS tokens
+- PST 보상: 게시물 생성, 조회수, 일일 소유자 보상
 - 게임파이 요소: 레벨 시스템, 리더보드, 데일리 퀘스트
-- 초기 사용자 확보 및 콘텐츠 생태계 구축
+- 콜드스타트 문제 해결 및 초기 사용자 확보
 
 **Phase 2 (중기 6-12개월)**: 하이브리드 모델
 
-- 실제 광고 수익 60% + 토큰 보조 40%
-- Web3 광고주 파트너십 확대
-- 점진적 토큰 의존도 감소
+- 실제 광고 수익 60% + PST 토큰 보조 40%
+- PST/USDC 환율 점진적 상승
+- PST 결제 시 5% 할인 혜택
 
-**Phase 3 (장기 12개월+)**: 완전 광고 모델
+**Phase 3 (장기 12개월+)**: 완전 광고 + PST 상장
 
-- 100% 광고 수익 기반 운영
-- 다양한 광고 형태: 영상, 배너, 스폰서드 콘텐츠
-- 자생적 경제 생태계 완성
+- 광고 수익 중심 + PST 거래소 상장
+- PST 스테이킹, 거버넌스 기능 추가
+- 자생적 토큰 경제 생태계 완성
 
 ### 수익 분배 구조
 
 - **1차 판매**: 창작자 90% + 프로토콜 10%
 - **2차 판매**: 판매자 90% + 창작자 5% + 프로토콜 5%
-- **광고 수익**: 현재 소유자 100%
+- **PST 보상**: 현재 소유자 100%
+- **교환 수수료**: PST↔USDC 교환 시 5%
 
 ## 기술적 특징
 
@@ -172,18 +181,18 @@ function getCurrentPrice(uint256 tokenId) public view returns (uint256) {
 ### 현재 상태
 
 - **Ethereum Sepolia**: 테스트넷 배포 완료
-- **계약 주소**:
-    - MockUSDC: 0x27b2F283A1d94011c0f21B63FD5535be0Dcbd83E
-    - Web3SNSPosts: 0x3a7a0Ab865CEe201345c2537A5a2C47961947F98
-- **테스트 결과**: 4/4 핵심 기능 테스트 통과
+- **PST 토큰**: PostShareToken 컨트랙트 완성 및 테스트 완료
+- **NFT 시스템**: Web3SNSPostsERC1155 + PST 연동 완료
+- **통합 테스트**: PST 보상 시스템 검증 완료
 
 ### 향후 계획
 
-- **메인넷 배포**: 사용자 피드백 반영 후 진행
-- **멀티체인 확장**: Polygon, BSC 등 추가 체인 지원
-- **모바일 앱**: React Native 기반 모바일 애플리케이션
+- **프론트엔드 PST 연동**: 지갑 연결, PST 잔고, 결제 UI
+- **테스트넷 재배포**: PST 토큰 시스템 포함 배포
+- **MVP 데모**: 전체 플로우 시연 준비
+- **메인넷 배포**: 베타 테스트 후 본격 서비스
 
 ---
 
-**최종 업데이트**: 2025년 9월 16일
+**최종 업데이트**: 2025년 9월 18일 (PST 토큰 시스템 반영)
 **기술 책임자**: 최원석

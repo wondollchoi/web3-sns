@@ -260,6 +260,10 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
         // NFT 전송
         _safeTransferFrom(seller, msg.sender, tokenId, 1, "");
         
+        // 🛒 구매 완료 후 판매 상태 비활성화
+        post.isForSale = false;
+        post.currentPrice = 0;
+        
         // 가격 및 거래량 업데이트
         totalVolumeUSDC[tokenId] += usdcEquivalent;
         
@@ -304,6 +308,10 @@ contract Web3SNSPostsERC1155 is ERC1155, IERC1155Receiver, Ownable, Pausable, Re
         
         // NFT 전송
         _safeTransferFrom(seller, msg.sender, tokenId, 1, "");
+        
+        // 🛒 구매 완료 후 판매 상태 비활성화
+        post.isForSale = false;
+        post.currentPrice = 0;
         
         // 거래량 업데이트
         totalVolumeUSDC[tokenId] += totalPrice;
