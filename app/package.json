@@ -10,9 +10,11 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.87.4",
+    "@web3-storage/w3up-client": "^17.3.0",
     "connectkit": "^1.9.1",
     "ethers": "^6.15.0",
     "next": "15.5.3",
+    "pinata": "^2.5.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "viem": "^2.37.6",

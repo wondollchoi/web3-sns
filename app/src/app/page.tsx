@@ -9,9 +9,16 @@
  * - 구매 (PST/혼합 결제)
  */
 
-import { useState } from "react";
-import { ConnectKitButton } from "connectkit";
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import dynamic from "next/dynamic";
 import PostCard from "@/components/PostCard";
+
+// 🔧 SSR 문제 해결: ConnectKit 버튼을 동적으로 로드
+const ConnectKitButton = dynamic(
+  () => import("connectkit").then((mod) => mod.ConnectKitButton),
+  { ssr: false }
+);
 
 export default function Home() {
   const [tokenId, setTokenId] = useState("1");
@@ -27,9 +34,33 @@ export default function Home() {
         <ConnectKitButton />
       </div>
 
-      {/* 🎮 토큰 선택 */}
+      {/* 🎮 기능 메뉴 */}
       <div className="bg-white rounded-xl p-6 shadow-sm">
-        <div className="flex items-end gap-3">
+        <h2 className="text-xl font-semibold mb-4">🎨 기능 테스트</h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <Link 
+            href="/mint" 
+            className="bg-purple-600 text-white p-4 rounded-lg text-center hover:bg-purple-700 transition-colors"
+          >
+            🎨 실제 파일 민팅
+            <p className="text-sm opacity-80 mt-1">IPFS 업로드 → NFT 생성</p>
+          </Link>
+          
+          <Link 
+            href="/post/1" 
+            className="bg-green-600 text-white p-4 rounded-lg text-center hover:bg-green-700 transition-colors"
+          >
+            🛒 토큰 거래
+            <p className="text-sm opacity-80 mt-1">승인 → 구매 플로우</p>
+          </Link>
+          
+          <div className="bg-blue-100 text-blue-700 p-4 rounded-lg text-center">
+            🔧 개발자 도구
+            <p className="text-sm opacity-80 mt-1">아래에서 토큰 ID 테스트</p>
+          </div>
+        </div>
+
+        <div className="flex items-end gap-3 pt-4 border-t">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               🎯 테스트할 토큰 ID

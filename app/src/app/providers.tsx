@@ -19,6 +19,7 @@ import { WagmiProvider, createConfig, http } from "wagmi";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ConnectKitProvider, getDefaultConfig } from "connectkit";
 import { CHAIN } from "@/lib/chains";
+import { useEffect, useState } from "react";
 
 /**
  * 🔧 Wagmi 설정
@@ -72,19 +73,38 @@ const queryClient = new QueryClient({
  * 사용법:
  * app/layout.tsx에서 전체 앱을 <Providers>로 감싸기
  */
+// 🔧 ConnectKit만 조건부 렌더링하는 컴포넌트
+function ConditionalConnectKit({ children }: { children: React.ReactNode }) {
+  const [hasMounted, setHasMounted] = useState(false);
+
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
+
+  if (!hasMounted) {
+    return <>{children}</>; // SSR 중에는 ConnectKit 없이 children만
+  }
+
+  return (
+    <ConnectKitProvider
+      options={{
+        hideNoWalletCTA: true,
+        hideRecentBadge: true,
+        walletConnectCTA: "link",
+      }}
+    >
+      {children}
+    </ConnectKitProvider>
+  );
+}
+
 export default function Providers({ children }: { children: React.ReactNode }) {
   return (
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>
-        <ConnectKitProvider
-          options={{
-            hideNoWalletCTA: true, // "지갑 없음" 알림 숨기기
-            hideRecentBadge: true, // "최근" 배지 숨기기
-            walletConnectCTA: "link", // 심플한 연결 방식
-          }}
-        >
+        <ConditionalConnectKit>
           {children}
-        </ConnectKitProvider>
+        </ConditionalConnectKit>
       </QueryClientProvider>
     </WagmiProvider>
   );
