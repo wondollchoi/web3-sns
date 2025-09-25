@@ -44,7 +44,10 @@ const config = createConfig(
     },
 
     // 월렛커넥트 설정 (데모용 안정화된 ID)
-    walletConnectProjectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || "2f5a2df9-3a5f-4b2e-9c7b-1a2b3c4d5e6f"
+    walletConnectProjectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || "2f5a2df9-3a5f-4b2e-9c7b-1a2b3c4d5e6f",
+    
+    // SSR 호환성 설정
+    ssr: true
   })
 );
 
@@ -91,6 +94,9 @@ function ConditionalConnectKit({ children }: { children: React.ReactNode }) {
         hideNoWalletCTA: true,
         hideRecentBadge: true,
         walletConnectCTA: "link",
+        // SSR 오류 방지를 위한 추가 설정
+        initialChainId: 11155111, // Sepolia
+        enforceSupportedChains: false,
       }}
     >
       {children}

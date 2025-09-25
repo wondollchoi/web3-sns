@@ -12,7 +12,9 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { useAccount } from "wagmi";
 import PostCard from "@/components/PostCard";
+import { getUserProfile, isAdminAddress } from "@/lib/user-system";
 
 // 🔧 SSR 문제 해결: ConnectKit 버튼을 동적으로 로드
 const ConnectKitButton = dynamic(
@@ -21,7 +23,35 @@ const ConnectKitButton = dynamic(
 );
 
 export default function Home() {
+  const { address, isConnected } = useAccount();
   const [tokenId, setTokenId] = useState("1");
+  const [userProfile, setUserProfile] = useState<any>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  // 사용자 프로필 로드
+  useEffect(() => {
+    async function loadUserProfile() {
+      if (!address || !isConnected) {
+        setUserProfile(null);
+        setIsAdmin(false);
+        return;
+      }
+      
+      try {
+        const profile = await getUserProfile(address);
+        const adminStatus = isAdminAddress(address);
+        
+        console.log('🔍 Page admin check:', { address, adminStatus, profile });
+        
+        setUserProfile(profile);
+        setIsAdmin(adminStatus);
+      } catch (error) {
+        console.error('Error loading user profile:', error);
+      }
+    }
+    
+    loadUserProfile();
+  }, [address, isConnected]);
 
   return (
     <main className="p-6 space-y-6">
@@ -29,15 +59,79 @@ export default function Home() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">🚀 Web3 SNS</h1>
-          <p className="text-gray-600">Step 4 통합 완료 - 완전한 거래 플로우</p>
+          <p className="text-gray-600">
+            {userProfile 
+              ? `안녕하세요, ${userProfile.displayName || userProfile.nickname}님! ${isAdmin ? '👑' : ''}` 
+              : "지갑을 연결해서 시작하세요"
+            }
+          </p>
+          
+          {/* 🔧 디버깅용: 현재 주소와 관리자 상태 표시 */}
+          {isConnected && address && (
+            <div className="text-xs bg-yellow-50 p-2 rounded mt-2">
+              <p><strong>연결된 주소:</strong> {address}</p>
+              <p><strong>관리자 여부:</strong> {isAdmin ? '✅ 관리자' : '❌ 일반 사용자'}</p>
+              <p><strong>프로필 로드:</strong> {userProfile ? '✅ 로드됨' : '❌ 로딩 중'}</p>
+            </div>
+          )}
         </div>
-        <ConnectKitButton />
+        
+        <div className="flex items-center space-x-4">
+          {/* 사용자 메뉴 */}
+          {isConnected && userProfile ? (
+            <div className="flex items-center space-x-3">
+              {/* 관리자 메뉴 */}
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  className="px-3 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 text-sm"
+                >
+                  👑 관리자
+                </Link>
+              )}
+              
+              {/* 프로필 링크 */}
+              <Link
+                href={`/profile/${address}`}
+                className="flex items-center space-x-2 px-3 py-2 bg-gray-100 rounded-md hover:bg-gray-200"
+              >
+                <div className="w-8 h-8 bg-gray-300 rounded-full flex items-center justify-center text-sm">
+                  {userProfile.profileImage ? (
+                    <img 
+                      src={`https://ipfs.io/ipfs/${userProfile.profileImage}`}
+                      alt={userProfile.nickname}
+                      className="w-8 h-8 rounded-full object-cover"
+                    />
+                  ) : (
+                    "👤"
+                  )}
+                </div>
+                <span className="text-sm font-medium">{userProfile.nickname}</span>
+              </Link>
+              
+              {/* 프로필 설정 */}
+              <Link
+                href="/profile/setup"
+                className="px-3 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 text-sm"
+              >
+                ⚙️
+              </Link>
+            </div>
+          ) : (
+            /* 연결되지 않은 경우 */
+            <div className="flex items-center space-x-3">
+              <span className="text-sm text-gray-600">로그인하고 프로필을 만들어보세요!</span>
+            </div>
+          )}
+          
+          <ConnectKitButton />
+        </div>
       </div>
 
       {/* 🎮 기능 메뉴 */}
       <div className="bg-white rounded-xl p-6 shadow-sm">
         <h2 className="text-xl font-semibold mb-4">🎨 기능 테스트</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
           <Link 
             href="/mint" 
             className="bg-purple-600 text-white p-4 rounded-lg text-center hover:bg-purple-700 transition-colors"
@@ -52,6 +146,14 @@ export default function Home() {
           >
             🛒 토큰 거래
             <p className="text-sm opacity-80 mt-1">승인 → 구매 플로우</p>
+          </Link>
+          
+          <Link 
+            href="/test/moderation" 
+            className="bg-orange-600 text-white p-4 rounded-lg text-center hover:bg-orange-700 transition-colors"
+          >
+            🛡️ 모더레이션 테스트
+            <p className="text-sm opacity-80 mt-1">신고 → 핀아웃 플로우</p>
           </Link>
           
           <div className="bg-blue-100 text-blue-700 p-4 rounded-lg text-center">

@@ -91,6 +91,10 @@ export default function MintingFlow() {
       const result: UploadResponse = await response.json();
 
       if (!result.success) {
+        // 🛡️ 모더레이션 실패 시 상세 정보 표시
+        if (result.error?.includes('커뮤니티 가이드라인')) {
+          throw new Error(`🛡️ 콘텐츠 검토 실패\n\n${result.error}\n\n다시 시도하거나 다른 콘텐츠를 업로드해주세요.`);
+        }
         throw new Error(result.error || "업로드에 실패했습니다.");
       }
 

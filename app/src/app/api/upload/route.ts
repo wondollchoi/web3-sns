@@ -9,6 +9,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { quickPreUploadCheck, backgroundContentAnalysis } from "@/lib/moderation-simple";
 // 🔧 DevOps 팁: 안정적인 IPFS 업로드를 위한 간단한 구현
 // 실제 프로덕션에서는 Pinata REST API 직접 호출 또는 다른 IPFS 서비스 사용
 
@@ -62,8 +63,34 @@ export async function POST(request: NextRequest): Promise<NextResponse<UploadRes
       }, { status: 400 });
     }
 
-    // 🌐 3. IPFS에 메인 파일 업로드 (Pinata REST API)
-    console.log(`📤 Uploading file: ${file.name} (${file.size} bytes)`);
+    // ⚡ 3. 빠른 업로드 전 검증 (UX 우선!)
+    console.log(`⚡ Quick pre-upload check for: ${file.name}`);
+    
+    // 사용자 주소 추출 (실제로는 JWT 토큰에서)
+    const userAddress = request.headers.get('x-user-address') || '0x0000000000000000000000000000000000000000';
+    
+    const quickCheck = await quickPreUploadCheck(file, userAddress, {
+      title,
+      description
+    });
+    
+    console.log(`🎯 Quick check result: ${quickCheck.canUpload ? 'PASS' : 'BLOCK'} (${quickCheck.processingTime}ms)`);
+    
+    // ❌ 즉시 차단해야 할 경우만 업로드 중단
+    if (!quickCheck.canUpload) {
+      return NextResponse.json({
+        success: false,
+        error: `업로드가 차단되었습니다: ${quickCheck.reasons.join(', ')}`,
+        details: {
+          reasons: quickCheck.reasons,
+          processingTime: quickCheck.processingTime,
+          canRetryAfter: '30초 후 다시 시도해주세요.'
+        }
+      }, { status: 429 }); // 429 Too Many Requests
+    }
+
+    // 🌐 4. IPFS에 메인 파일 업로드 (Pinata REST API)
+    console.log(`📤 Uploading file: ${file.name} (${file.size} bytes) - Moderation passed!`);
     
     const fileFormData = new FormData();
     fileFormData.append('file', file);
@@ -92,7 +119,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<UploadRes
     const contentURI = `ipfs://${fileUpload.IpfsHash}`;
     console.log(`✅ File uploaded: ${contentURI}`);
 
-    // 📝 4. NFT 메타데이터 생성 (ERC-1155 표준)
+    // 📝 5. NFT 메타데이터 생성 (ERC-1155 표준)
     const metadata = {
       name: title,
       description: description,
@@ -123,7 +150,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<UploadRes
       }
     };
 
-    // 🌐 5. 메타데이터를 IPFS에 업로드
+    // 🌐 6. 메타데이터를 IPFS에 업로드
     const metadataFormData = new FormData();
     const metadataBlob = new Blob([JSON.stringify(metadata, null, 2)], {
       type: 'application/json'
@@ -155,14 +182,22 @@ export async function POST(request: NextRequest): Promise<NextResponse<UploadRes
     const metadataURI = `ipfs://${metadataUpload.IpfsHash}`;
     console.log(`✅ Metadata uploaded: ${metadataURI}`);
 
-    // 🎉 6. 성공 응답
+    // 🔍 7. 백그라운드 분석 스케줄링 (비동기)
+    // 업로드 완료 후 사후 검토 (사용자는 기다리지 않음)
+    const tokenId = Math.floor(Math.random() * 1000000); // 실제로는 민팅 후 받은 tokenId
+    backgroundContentAnalysis(contentURI, metadataURI, tokenId, userAddress)
+      .catch(error => console.error('Background analysis failed:', error));
+
+    // 🎉 8. 성공 응답 (빠른 업로드 완료!)
     return NextResponse.json({
       success: true,
       data: {
         contentURI,
         metadataURI,
         ipfsHash: fileUpload.IpfsHash,
-        metadataHash: metadataUpload.IpfsHash
+        metadataHash: metadataUpload.IpfsHash,
+        riskLevel: quickCheck.riskLevel,
+        processingTime: quickCheck.processingTime
       }
     });
 
