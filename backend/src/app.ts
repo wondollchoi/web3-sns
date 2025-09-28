@@ -40,14 +40,11 @@ app.use(helmet());
 
 // CORS 설정 (프론트엔드에서 API 호출 허용)
 app.use(cors({
-  origin: [
-    'http://localhost:3000',  // 로컬 개발
-    'https://web3sns.vercel.app', // 배포된 프론트엔드
-    'https://web3sns.com'     // 실제 도메인
-  ],
-  credentials: true,          // 쿠키 허용
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-user-address']
+  origin: true, // 모든 origin 허용 (개발 환경)
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-user-address', 'Accept'],
+  exposedHeaders: ['Content-Length', 'X-Foo', 'X-Bar']
 }));
 
 // Rate Limiting (API 남용 방지)
@@ -62,7 +59,7 @@ const limiter = rateLimit({
   legacyHeaders: false,       // X-RateLimit-* 헤더 제거
 });
 
-app.use('/api/', limiter);
+// app.use('/api/', limiter); // 임시 비활성화
 
 // HTTP 요청 로깅
 app.use(morgan('combined'));

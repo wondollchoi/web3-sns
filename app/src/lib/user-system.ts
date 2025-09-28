@@ -45,30 +45,42 @@ export interface FollowRelation {
   isBlocked: boolean;      // 차단 여부
 }
 
-// 🛡️ 관리자 권한 체크
-const ADMIN_ADDRESSES = [
-  '0x742d35Cc6634C0532925a3b8D9E29e8c9b9ef6e1'.toLowerCase(), // 예시 관리자 주소
-  '0x8ba1f109551bD432803012645Hac136c7b8f8a01'.toLowerCase(), // 추가 관리자 주소
-  '0x8259b96057164cF08d74d43d249BEc60f248eFde'.toLowerCase(), // 추가 관리자 주소
-  // 실제로는 환경변수나 DB에서 관리
-];
+// 🔐 관리자 권한은 이제 백엔드 API 응답의 isAdmin 필드를 사용합니다.
+// 클라이언트 측에서 하드코딩하지 않고 서버에서 관리자 권한을 결정합니다.
 
 /**
- * 🔐 관리자 권한 확인
+ * 🔄 API 응답을 프론트엔드 형식으로 변환
  */
-export function isAdminAddress(address: string): boolean {
-  const normalizedAddress = address.toLowerCase();
-  const isAdmin = ADMIN_ADDRESSES.includes(normalizedAddress);
+function convertApiUserToProfile(apiUser: any): UserProfile {
+  console.log('🔄 Converting API user to profile:', apiUser);
   
-  // 🔧 디버깅용 로그
-  console.log('🔍 Admin check:', {
-    inputAddress: address,
-    normalizedAddress,
-    adminAddresses: ADMIN_ADDRESSES,
-    isAdmin
-  });
-  
-  return isAdmin;
+  return {
+    address: apiUser.walletAddress,  // 직접 매핑
+    nickname: apiUser.nickname,
+    displayName: apiUser.displayName,
+    bio: apiUser.bio,
+    profileImage: apiUser.profileImage,
+    coverImage: apiUser.coverImage,
+    isVerified: apiUser.isVerified,
+    isAdmin: apiUser.isAdmin,
+    joinedAt: new Date(apiUser.createdAt),
+    lastActiveAt: new Date(apiUser.lastActiveAt),
+    reputation: apiUser.reputation,
+    followersCount: apiUser.followersCount,
+    followingCount: apiUser.followingCount,
+    postsCount: apiUser.postsCount,
+    settings: {
+      isPublic: apiUser.isPublic,
+      allowDM: apiUser.allowDm,
+      showEmail: false,
+      notifications: {
+        likes: true,
+        comments: true,
+        follows: true,
+        mentions: true
+      }
+    }
+  };
 }
 
 /**
@@ -76,22 +88,71 @@ export function isAdminAddress(address: string): boolean {
  */
 export async function getUserProfile(address: string): Promise<UserProfile | null> {
   try {
-    // 실제로는 PostgreSQL에서 조회
-    let profile = await getMockUserProfile(address);
+    // 백엔드 API에서 프로필 조회
+    const { getUserProfile: apiGetUserProfile, createUserProfile } = await import('./services/userService');
     
-    // 프로필이 없으면 기본 프로필 생성
-    if (!profile) {
-      profile = await createDefaultProfile(address);
+    try {
+      // 기존 프로필 조회 시도
+      const profile = await apiGetUserProfile(address);
+      
+      // 마지막 활동 시간 업데이트는 제거 (무한 재귀 방지)
+      // await updateUserProfile(address, { lastActiveAt: new Date() });
+      
+      return convertApiUserToProfile(profile);
+      
+    } catch (error) {
+      // 프로필이 없으면 새로 생성
+      console.log('🆕 Creating new profile for:', address);
+      
+      // 백엔드에서 관리자 권한을 결정하므로 클라이언트에서 하드코딩하지 않음
+      const newProfile = await createUserProfile({
+        walletAddress: address,
+        nickname: `user_${address.slice(-6)}`,
+        displayName: undefined, // 백엔드에서 관리자 여부에 따라 설정
+        bio: '새로운 Web3 SNS 사용자입니다! 👋',
+        profileImage: undefined,
+        coverImage: undefined
+      });
+      
+      return convertApiUserToProfile(newProfile);
     }
-    
-    // 마지막 활동 시간 업데이트
-    profile.lastActiveAt = new Date();
-    await saveUserProfile(profile);
-    
-    return profile;
     
   } catch (error) {
     console.error('Error getting user profile:', error);
+    return null;
+  }
+}
+
+/**
+ * 🆕 회원가입 시 프로필 생성 (사용자 입력 데이터 포함)
+ */
+export async function createUserProfileWithData(
+  address: string,
+  profileData: {
+    nickname: string;
+    displayName?: string;
+    bio?: string;
+  }
+): Promise<UserProfile | null> {
+  try {
+    console.log('🆕 Creating user profile with data:', { address, profileData });
+    
+    const { createUserProfile } = await import('./services/userService');
+    
+    const newProfile = await createUserProfile({
+      walletAddress: address,
+      nickname: profileData.nickname,
+      displayName: profileData.displayName,
+      bio: profileData.bio || '새로운 Web3 SNS 사용자입니다! 👋',
+      profileImage: undefined,
+      coverImage: undefined
+    });
+    
+    console.log('✅ Profile created successfully:', newProfile);
+    
+    return convertApiUserToProfile(newProfile);
+  } catch (error) {
+    console.error('❌ Error creating user profile with data:', error);
     return null;
   }
 }
@@ -104,37 +165,26 @@ export async function updateUserProfile(
   updates: Partial<UserProfile>
 ): Promise<boolean> {
   try {
-    const currentProfile = await getUserProfile(address);
+    // 백엔드 API로 프로필 업데이트
+    const { updateUserProfile: apiUpdateUserProfile } = await import('./services/userService');
     
-    if (!currentProfile) {
-      console.error('Profile not found for address:', address);
-      return false;
-    }
-    
-    // 🔒 보안: 중요 필드는 직접 수정 불가
-    const allowedUpdates = {
-      ...updates,
-      address: currentProfile.address,      // 주소 변경 불가
-      isAdmin: currentProfile.isAdmin,      // 관리자 권한 변경 불가
-      joinedAt: currentProfile.joinedAt,    // 가입일 변경 불가
-      reputation: currentProfile.reputation, // 평판은 시스템에서만 변경
+    // API 형식으로 변환
+    const apiUpdates = {
+      nickname: updates.nickname,
+      displayName: updates.displayName,
+      bio: updates.bio,
+      profileImage: updates.profileImage,
+      coverImage: updates.coverImage,
+      isPublic: updates.settings?.isPublic,
+      allowDm: updates.settings?.allowDM
     };
     
-    const updatedProfile: UserProfile = {
-      ...currentProfile,
-      ...allowedUpdates
-    };
+    // 빈 값 제거
+    const filteredUpdates = Object.fromEntries(
+      Object.entries(apiUpdates).filter(([_, value]) => value !== undefined)
+    );
     
-    // 📝 닉네임 중복 체크
-    if (updates.nickname && updates.nickname !== currentProfile.nickname) {
-      const isNicknameAvailable = await checkNicknameAvailability(updates.nickname);
-      if (!isNicknameAvailable) {
-        console.error('Nickname already taken:', updates.nickname);
-        return false;
-      }
-    }
-    
-    await saveUserProfile(updatedProfile);
+    await apiUpdateUserProfile(address, filteredUpdates);
     console.log(`✅ Profile updated for ${address}`);
     return true;
     
@@ -154,26 +204,10 @@ export async function followUser(followerAddress: string, targetAddress: string)
       return false;
     }
     
-    // 이미 팔로우 중인지 체크
-    const isAlreadyFollowing = await checkFollowStatus(followerAddress, targetAddress);
-    if (isAlreadyFollowing) {
-      console.error('Already following this user');
-      return false;
-    }
+    // 백엔드 API로 팔로우
+    const { followUser: apiFollowUser } = await import('./services/userService');
     
-    // 팔로우 관계 생성
-    const followRelation: FollowRelation = {
-      follower: followerAddress,
-      following: targetAddress,
-      followedAt: new Date(),
-      isBlocked: false
-    };
-    
-    await saveFollowRelation(followRelation);
-    
-    // 카운터 업데이트
-    await updateFollowCounts(followerAddress, targetAddress, 'follow');
-    
+    await apiFollowUser(targetAddress, followerAddress);
     console.log(`✅ ${followerAddress} now follows ${targetAddress}`);
     return true;
     
@@ -185,15 +219,10 @@ export async function followUser(followerAddress: string, targetAddress: string)
 
 export async function unfollowUser(followerAddress: string, targetAddress: string): Promise<boolean> {
   try {
-    const isFollowing = await checkFollowStatus(followerAddress, targetAddress);
-    if (!isFollowing) {
-      console.error('Not following this user');
-      return false;
-    }
+    // 백엔드 API로 언팔로우
+    const { unfollowUser: apiUnfollowUser } = await import('./services/userService');
     
-    await removeFollowRelation(followerAddress, targetAddress);
-    await updateFollowCounts(followerAddress, targetAddress, 'unfollow');
-    
+    await apiUnfollowUser(targetAddress, followerAddress);
     console.log(`✅ ${followerAddress} unfollowed ${targetAddress}`);
     return true;
     
@@ -208,8 +237,11 @@ export async function unfollowUser(followerAddress: string, targetAddress: strin
  */
 export async function searchUsers(query: string, limit: number = 20): Promise<UserProfile[]> {
   try {
-    // 실제로는 PostgreSQL LIKE 검색 또는 Elasticsearch
-    return await mockSearchUsers(query, limit);
+    // 백엔드 API로 사용자 검색
+    const { searchUsers: apiSearchUsers } = await import('./services/userService');
+    
+    const response = await apiSearchUsers(query, 1, limit);
+    return response.data.users.map(convertApiUserToProfile); // response.users → response.data.users
     
   } catch (error) {
     console.error('Error searching users:', error);
@@ -239,53 +271,8 @@ export async function getUserStats(address: string): Promise<any> {
 }
 
 /**
- * 🎭 Mock 구현들 (실제로는 PostgreSQL로 교체)
+ * 🔧 유틸리티 함수들
  */
-async function createDefaultProfile(address: string): Promise<UserProfile> {
-  const isAdmin = isAdminAddress(address);
-  
-  console.log(`🎯 Creating profile for ${address}, isAdmin: ${isAdmin}`);
-  
-  const defaultProfile: UserProfile = {
-    address: address.toLowerCase(),
-    nickname: `user_${address.slice(-6)}`, // 주소 마지막 6자리로 기본 닉네임
-    bio: isAdmin ? 'Web3 SNS 관리자입니다 👑' : '새로운 Web3 SNS 사용자입니다! 👋',
-    isVerified: isAdmin,
-    isAdmin,
-    joinedAt: new Date(),
-    lastActiveAt: new Date(),
-    reputation: isAdmin ? 100 : 50, // 관리자는 최고 평판
-    followersCount: isAdmin ? 1000 : 0,
-    followingCount: isAdmin ? 100 : 0,
-    postsCount: isAdmin ? 50 : 0,
-    settings: {
-      isPublic: true,
-      allowDM: true,
-      showEmail: false,
-      notifications: {
-        likes: true,
-        comments: true,
-        follows: true,
-        mentions: true
-      }
-    }
-  };
-  
-  await saveUserProfile(defaultProfile);
-  console.log(`🎉 New user profile created: ${address} ${isAdmin ? '(👑 ADMIN)' : '(👤 USER)'}`);
-  
-  return defaultProfile;
-}
-
-async function getMockUserProfile(address: string): Promise<UserProfile | null> {
-  // 실제로는 PostgreSQL에서 조회
-  console.log(`🔍 Checking mock profile for: ${address}`);
-  
-  // 모든 사용자에 대해 null 반환하여 createDefaultProfile을 통해 생성되도록 함
-  // 이렇게 하면 관리자 체크가 확실히 수행됨
-  return null;
-}
-
 async function checkNicknameAvailability(nickname: string): Promise<boolean> {
   // 실제로는 DB에서 중복 체크
   const reservedNames = ['admin', 'system', 'web3sns', 'moderator'];
@@ -293,36 +280,17 @@ async function checkNicknameAvailability(nickname: string): Promise<boolean> {
 }
 
 export async function checkFollowStatus(follower: string, target: string): Promise<boolean> {
-  // 실제로는 DB에서 조회
-  return Math.random() > 0.7; // 30% 확률로 이미 팔로우 중
+  try {
+    // 백엔드 API로 팔로우 상태 확인
+    const { checkFollowStatus: apiCheckFollowStatus } = await import('./services/userService');
+    return await apiCheckFollowStatus(follower, target);
+  } catch (error) {
+    console.error('Error checking follow status:', error);
+    return false;
+  }
 }
 
-async function saveUserProfile(profile: UserProfile): Promise<void> {
-  // 실제로는 PostgreSQL에 저장
-  console.log('💾 User profile saved:', profile.address);
-}
-
-async function saveFollowRelation(relation: FollowRelation): Promise<void> {
-  // 실제로는 PostgreSQL에 저장
-  console.log('👥 Follow relation saved:', relation);
-}
-
-async function removeFollowRelation(follower: string, target: string): Promise<void> {
-  // 실제로는 PostgreSQL에서 삭제
-  console.log('👥 Follow relation removed:', follower, '->', target);
-}
-
-async function updateFollowCounts(follower: string, target: string, action: 'follow' | 'unfollow'): Promise<void> {
-  // 실제로는 PostgreSQL 카운터 업데이트
-  console.log(`📊 Follow counts updated: ${action}`, follower, '->', target);
-}
-
-async function mockSearchUsers(query: string, limit: number): Promise<UserProfile[]> {
-  // 실제로는 DB 검색
-  return [];
-}
-
-// 통계 함수들 (Mock)
+// 통계 함수들 (향후 백엔드 API로 교체 예정)
 async function getPostCount(address: string): Promise<number> { return Math.floor(Math.random() * 100); }
 async function getFollowerCount(address: string): Promise<number> { return Math.floor(Math.random() * 1000); }
 async function getFollowingCount(address: string): Promise<number> { return Math.floor(Math.random() * 500); }
@@ -342,6 +310,7 @@ async function getJoinDate(address: string): Promise<Date> { return new Date('20
  * // 팔로우/언팔로우
  * await followUser('0x...', '0x...');
  * 
- * // 관리자 체크
- * const isAdmin = isAdminAddress('0x...');
+ * // 관리자 체크 (API 응답에서)
+ * const user = await getUserProfile('0x...');
+ * const isAdmin = user?.isAdmin;
  */

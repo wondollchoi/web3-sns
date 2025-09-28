@@ -89,13 +89,20 @@ router.post('/',
   ],
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { walletAddress, nickname, bio, profileImage, coverImage } = req.body;
+      const { walletAddress, nickname, displayName, bio, profileImage, coverImage } = req.body;
       
       console.log(`📝 Creating/updating user profile: ${walletAddress}`);
+      console.log('📝 Profile data received:', { walletAddress, nickname, displayName, bio, profileImage, coverImage });
 
-      // 🔍 관리자 여부 확인
-      const adminAddresses = process.env.ADMIN_ADDRESSES?.split(',').map(addr => addr.toLowerCase()) || [];
-      const isAdmin = adminAddresses.includes(walletAddress.toLowerCase());
+      // 🔍 관리자 여부 확인 (환경변수 또는 하드코딩)
+      const adminAddresses = process.env.ADMIN_ADDRESSES?.split(',').map(addr => addr.toLowerCase());
+      const isAdmin = adminAddresses?.includes(walletAddress.toLowerCase());
+      
+      console.log('🔍 Admin check:', {
+        walletAddress,
+        adminAddresses,
+        isAdmin
+      });
 
       /**
        * 🔄 Upsert 작업
@@ -111,6 +118,7 @@ router.post('/',
         },
         update: {
           nickname,
+          display_name: displayName || null,
           bio: bio || null,
           profile_image: profileImage || null,
           cover_image: coverImage || null,
@@ -120,6 +128,7 @@ router.post('/',
         create: {
           wallet_address: walletAddress.toLowerCase(),
           nickname,
+          display_name: displayName || null,
           bio: bio || null,
           profile_image: profileImage || null,
           cover_image: coverImage || null,
@@ -612,6 +621,200 @@ router.get('/:address/followers',
 
     } catch (error) {
       console.error('❌ Error fetching followers list:', error);
+      next(error);
+    }
+  }
+);
+
+/**
+ * 🔄 사용자 프로필 업데이트
+ * 
+ * PUT /api/v1/users/:address
+ * 
+ * 기능:
+ * - 기존 사용자 프로필 정보 수정
+ * - 닉네임, 표시명, 소개, 프로필 이미지 등 업데이트
+ * - 마지막 활동 시간 자동 업데이트
+ */
+router.put('/:address', 
+  validateWalletAddress,
+  validateUserInput,
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { address } = req.params;
+      const { nickname, displayName, bio, profileImage, coverImage, isPublic, allowDm } = req.body;
+
+      console.log('🔄 Updating user profile:', { address, nickname, displayName });
+
+      // 입력 검증 결과 확인
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        res.status(400).json({
+          success: false,
+          error: 'Validation failed',
+          details: errors.array()
+        });
+        return;
+      }
+
+      // 사용자 존재 여부 확인
+      const existingUser = await prisma.user.findUnique({
+        where: { wallet_address: address.toLowerCase() }
+      });
+
+      if (!existingUser) {
+        res.status(404).json({
+          success: false,
+          error: 'User not found',
+          message: '사용자를 찾을 수 없습니다.'
+        });
+        return;
+      }
+
+      // 프로필 업데이트
+      const updatedUser = await prisma.user.update({
+        where: { wallet_address: address.toLowerCase() },
+        data: {
+          nickname: nickname || existingUser.nickname,
+          display_name: displayName || existingUser.display_name,
+          bio: bio || existingUser.bio,
+          profile_image: profileImage || existingUser.profile_image,
+          cover_image: coverImage || existingUser.cover_image,
+          is_public: isPublic !== undefined ? isPublic : existingUser.is_public,
+          allow_dm: allowDm !== undefined ? allowDm : existingUser.allow_dm,
+          updated_at: new Date(),
+          last_active_at: new Date()
+        },
+        include: {
+          _count: {
+            select: {
+              posts: true,
+              follows_given: true,
+              follows_received: true
+            }
+          }
+        }
+      });
+
+      console.log('✅ User profile updated successfully:', updatedUser.nickname);
+
+      res.json({
+        success: true,
+        data: {
+          walletAddress: updatedUser.wallet_address,
+          nickname: updatedUser.nickname,
+          displayName: updatedUser.display_name,
+          bio: updatedUser.bio,
+          profileImage: updatedUser.profile_image,
+          coverImage: updatedUser.cover_image,
+          isVerified: updatedUser.is_verified,
+          isAdmin: updatedUser.is_admin,
+          reputation: updatedUser.reputation,
+          followersCount: updatedUser.followers_count,
+          followingCount: updatedUser.following_count,
+          postsCount: updatedUser.posts_count,
+          isPublic: updatedUser.is_public,
+          allowDm: updatedUser.allow_dm,
+          createdAt: updatedUser.created_at,
+          updatedAt: updatedUser.updated_at,
+          lastActiveAt: updatedUser.last_active_at
+        },
+        message: '프로필이 성공적으로 업데이트되었습니다.'
+      });
+
+    } catch (error) {
+      console.error('❌ Error updating user profile:', error);
+      next(error);
+    }
+  }
+);
+
+/**
+ * 🔐 관리자 권한 설정 (관리자 전용)
+ * 
+ * POST /api/v1/users/:address/admin
+ * 
+ * 기능:
+ * - 특정 사용자를 관리자로 승격/강등
+ * - 관리자만 접근 가능
+ * - 보안을 위해 서버 측에서만 관리
+ */
+router.post('/:address/admin', 
+  validateWalletAddress,
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { address } = req.params;
+      const { isAdmin, action } = req.body; // action: 'promote' | 'demote'
+      
+      console.log('🔐 Admin permission change:', { address, isAdmin, action });
+
+      // 현재 사용자가 관리자인지 확인 (실제로는 JWT 토큰 등으로 확인)
+      // 여기서는 간단히 요청자 주소를 확인
+      const requesterAddress = req.headers['x-user-address'] as string;
+      if (!requesterAddress) {
+        res.status(401).json({
+          success: false,
+          error: 'Unauthorized',
+          message: '사용자 주소가 필요합니다.'
+        });
+        return;
+      }
+
+      // 요청자가 관리자인지 확인
+      const requester = await prisma.user.findUnique({
+        where: { wallet_address: requesterAddress.toLowerCase() }
+      });
+
+      if (!requester || !requester.is_admin) {
+        res.status(403).json({
+          success: false,
+          error: 'Forbidden',
+          message: '관리자 권한이 필요합니다.'
+        });
+        return;
+      }
+
+      // 대상 사용자 존재 확인
+      const targetUser = await prisma.user.findUnique({
+        where: { wallet_address: address.toLowerCase() }
+      });
+
+      if (!targetUser) {
+        res.status(404).json({
+          success: false,
+          error: 'User not found',
+          message: '사용자를 찾을 수 없습니다.'
+        });
+        return;
+      }
+
+      // 관리자 권한 업데이트
+      const updatedUser = await prisma.user.update({
+        where: { wallet_address: address.toLowerCase() },
+        data: {
+          is_admin: isAdmin,
+          updated_at: new Date()
+        }
+      });
+
+      console.log('✅ Admin permission updated:', {
+        address: updatedUser.wallet_address,
+        isAdmin: updatedUser.is_admin
+      });
+
+      res.json({
+        success: true,
+        data: {
+          walletAddress: updatedUser.wallet_address,
+          nickname: updatedUser.nickname,
+          isAdmin: updatedUser.is_admin,
+          updatedAt: updatedUser.updated_at
+        },
+        message: isAdmin ? '관리자로 승격되었습니다.' : '관리자 권한이 제거되었습니다.'
+      });
+
+    } catch (error) {
+      console.error('❌ Error updating admin permission:', error);
       next(error);
     }
   }

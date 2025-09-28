@@ -9,14 +9,13 @@
 import { useState, useEffect } from "react";
 import { useAccount } from "wagmi";
 import { useRouter } from "next/navigation";
-import { getUserProfile, updateUserProfile } from "@/lib/user-system";
+import { useAuth } from "@/hooks/useAuth";
 
 export default function ProfileSetupPage() {
   const { address, isConnected } = useAccount();
   const router = useRouter();
+  const { user, updateUser, isLoading: authLoading, error: authError } = useAuth();
   
-  const [profile, setProfile] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   
   // 폼 데이터
@@ -27,34 +26,20 @@ export default function ProfileSetupPage() {
   const [isPublic, setIsPublic] = useState(true);
   const [allowDM, setAllowDM] = useState(true);
 
-  // 프로필 로드
+  // 프로필 데이터 초기화
   useEffect(() => {
-    async function loadProfile() {
-      if (!address) return;
-      
-      try {
-        const userProfile = await getUserProfile(address);
-        if (userProfile) {
-          setProfile(userProfile);
-          setNickname(userProfile.nickname);
-          setDisplayName(userProfile.displayName || "");
-          setBio(userProfile.bio || "");
-          setIsPublic(userProfile.settings.isPublic);
-          setAllowDM(userProfile.settings.allowDM);
-        }
-      } catch (error) {
-        console.error('Error loading profile:', error);
-      } finally {
-        setIsLoading(false);
-      }
+    if (user) {
+      setNickname(user.nickname);
+      setDisplayName(user.displayName || "");
+      setBio(user.bio || "");
+      setIsPublic(user.settings.isPublic);
+      setAllowDM(user.settings.allowDM);
     }
-    
-    loadProfile();
-  }, [address]);
+  }, [user]);
 
   // 프로필 저장
   const handleSave = async () => {
-    if (!address || !nickname.trim()) {
+    if (!nickname.trim()) {
       alert("닉네임은 필수입니다.");
       return;
     }
@@ -87,7 +72,7 @@ export default function ProfileSetupPage() {
         }
       };
       
-      const success = await updateUserProfile(address, updates);
+      const success = await updateUser(updates);
       
       if (success) {
         alert("프로필이 저장되었습니다! 🎉");
@@ -115,10 +100,21 @@ export default function ProfileSetupPage() {
     );
   }
 
-  if (isLoading) {
+  if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>
+      </div>
+    );
+  }
+
+  if (authError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <h1 className="text-2xl font-bold mb-4 text-red-600">오류 발생</h1>
+          <p className="text-gray-600">{authError}</p>
+        </div>
       </div>
     );
   }
@@ -129,17 +125,17 @@ export default function ProfileSetupPage() {
         {/* 헤더 */}
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            {profile ? "프로필 편집" : "프로필 설정"}
+            {user ? "프로필 편집" : "프로필 설정"}
           </h1>
           <p className="text-gray-600">
-            {profile ? "프로필 정보를 수정할 수 있습니다." : "Web3 SNS에 오신 것을 환영합니다! 프로필을 설정해주세요."}
+            {user ? "프로필 정보를 수정할 수 있습니다." : "Web3 SNS에 오신 것을 환영합니다! 프로필을 설정해주세요."}
           </p>
           
           {/* 지갑 주소 표시 */}
           <div className="mt-4 p-3 bg-blue-50 rounded-lg">
             <p className="text-sm text-blue-600">
               <span className="font-medium">연결된 지갑:</span> {address}
-              {profile?.isAdmin && <span className="ml-2 px-2 py-1 bg-red-100 text-red-600 text-xs rounded">👑 관리자</span>}
+              {user?.isAdmin && <span className="ml-2 px-2 py-1 bg-red-100 text-red-600 text-xs rounded">👑 관리자</span>}
             </p>
           </div>
         </div>

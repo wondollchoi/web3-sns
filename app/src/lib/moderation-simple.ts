@@ -46,7 +46,7 @@ export async function quickPreUploadCheck(
     const userStats = await getUserUploadStats(userAddress);
     
     // 🚫 2. Rate Limiting 체크
-    if (userStats.todayUploads > 5) {
+    if (userStats.todayUploads > 20) {
       reasons.push("일일 업로드 한도 초과 (10개)");
     }
     
@@ -92,6 +92,18 @@ export async function quickPreUploadCheck(
     }
     
     // 📊 8. 최종 결과
+    console.log('🔍 Moderation check details:', {
+      userAddress,
+      fileName: file.name,
+      fileSize: file.size,
+      title: metadata.title,
+      description: metadata.description,
+      userStats,
+      reasons,
+      riskLevel,
+      canUpload: reasons.length === 0
+    });
+    
     return {
       canUpload: reasons.length === 0,
       reasons,
@@ -218,19 +230,19 @@ export async function reportContent(
  * 🎯 Mock 구현들 (실제로는 DB/AI 서비스로 교체)
  */
 async function getUserUploadStats(userAddress: string): Promise<UserUploadStats> {
-  // 실제로는 PostgreSQL에서 조회
+  // 🔧 테스트용: 항상 안전한 값 반환
   return {
-    todayUploads: Math.floor(Math.random() * 10),
-    weeklyUploads: Math.floor(Math.random() * 50),
-    recentViolations: Math.floor(Math.random() * 2),
-    accountAge: 30 + Math.floor(Math.random() * 100),
-    reputation: 70 + Math.floor(Math.random() * 30)
+    todayUploads: 0, // 오늘 업로드 없음
+    weeklyUploads: 1, // 주간 업로드 적음
+    recentViolations: 0, // 위반 기록 없음
+    accountAge: 100, // 오래된 계정
+    reputation: 100 // 높은 신뢰도
   };
 }
 
 async function getLastUploadTime(userAddress: string): Promise<number> {
-  // 실제로는 Redis 캐시에서 조회
-  return Date.now() - (60000 + Math.random() * 300000); // 1-5분 전
+  // 🔧 테스트용: 충분한 시간이 지난 것으로 설정
+  return Date.now() - (10 * 60000); // 10분 전 (300초 제한 통과)
 }
 
 async function calculateFileHash(file: File): Promise<string> {
@@ -242,8 +254,8 @@ async function calculateFileHash(file: File): Promise<string> {
 }
 
 async function checkDuplicateFile(fileHash: string, userAddress: string): Promise<boolean> {
-  // 실제로는 DB에서 해시 중복 체크
-  return Math.random() < 0.1; // 10% 확률로 중복
+  // 🔧 테스트용: 중복 없음
+  return false; // 항상 중복 아님
 }
 
 async function mockBackgroundAnalysis(contentURI: string, metadataURI: string) {

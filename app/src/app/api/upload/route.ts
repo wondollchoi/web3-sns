@@ -34,6 +34,15 @@ interface UploadResponse {
 
 export async function POST(request: NextRequest): Promise<NextResponse<UploadResponse>> {
   try {
+    // 🔑 0. 환경변수 검증
+    if (!process.env.PINATA_JWT) {
+      console.error('❌ PINATA_JWT environment variable is missing');
+      return NextResponse.json({
+        success: false,
+        error: "서버 설정 오류: IPFS 업로드 서비스가 설정되지 않았습니다."
+      }, { status: 500 });
+    }
+
     // 📋 1. 요청 데이터 파싱
     const formData = await request.formData();
     const file = formData.get('file') as File;
@@ -112,7 +121,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<UploadRes
     });
 
     if (!fileUploadResponse.ok) {
-      throw new Error(`Pinata upload failed: ${fileUploadResponse.statusText}`);
+      const errorText = await fileUploadResponse.text();
+      console.error('❌ Pinata file upload error:', {
+        status: fileUploadResponse.status,
+        statusText: fileUploadResponse.statusText,
+        error: errorText,
+        jwt: process.env.PINATA_JWT ? 'SET' : 'MISSING'
+      });
+      throw new Error(`Pinata upload failed (${fileUploadResponse.status}): ${errorText}`);
     }
 
     const fileUpload = await fileUploadResponse.json();
@@ -175,7 +191,13 @@ export async function POST(request: NextRequest): Promise<NextResponse<UploadRes
     });
 
     if (!metadataUploadResponse.ok) {
-      throw new Error(`Metadata upload failed: ${metadataUploadResponse.statusText}`);
+      const errorText = await metadataUploadResponse.text();
+      console.error('❌ Pinata metadata upload error:', {
+        status: metadataUploadResponse.status,
+        statusText: metadataUploadResponse.statusText,
+        error: errorText
+      });
+      throw new Error(`Metadata upload failed (${metadataUploadResponse.status}): ${errorText}`);
     }
 
     const metadataUpload = await metadataUploadResponse.json();

@@ -9,7 +9,7 @@
 import { useState, useEffect } from "react";
 import { useAccount } from "wagmi";
 import { useRouter } from "next/navigation";
-import { isAdminAddress, getUserProfile } from "@/lib/user-system";
+import { getUserProfile } from "@/lib/user-system";
 import { getReviewQueue, getVisibilityStats } from "@/lib/content-visibility";
 import { getModerationDashboard } from "@/lib/moderation-simple";
 
@@ -34,30 +34,37 @@ export default function AdminPage() {
         return;
       }
       
-      const isUserAdmin = isAdminAddress(address);
-      
-      if (!isUserAdmin) {
-        alert("관리자 권한이 필요합니다.");
-        router.push('/');
-        return;
-      }
-      
-      setIsAdmin(true);
-      
-      // 데이터 로드
       try {
-        const modStats = getModerationDashboard();
-        const visStats = getVisibilityStats();
-        const queue = await getReviewQueue(20);
+        const profile = await getUserProfile(address);
+        const isUserAdmin = profile?.isAdmin || false;
         
-        setModerationStats(modStats);
-        setVisibilityStats(visStats);
-        setReviewQueue(queue);
+        if (!isUserAdmin) {
+          alert("관리자 권한이 필요합니다.");
+          router.push('/');
+          return;
+        }
+        
+        setIsAdmin(true);
+        
+        // 데이터 로드
+        try {
+          const modStats = getModerationDashboard();
+          const visStats = getVisibilityStats();
+          const queue = await getReviewQueue(20);
+          
+          setModerationStats(modStats);
+          setVisibilityStats(visStats);
+          setReviewQueue(queue);
+          
+        } catch (error) {
+          console.error('Error loading admin data:', error);
+        } finally {
+          setIsLoading(false);
+        }
         
       } catch (error) {
-        console.error('Error loading admin data:', error);
-      } finally {
-        setIsLoading(false);
+        console.error('Error checking admin access:', error);
+        router.push('/');
       }
     }
     

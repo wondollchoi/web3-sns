@@ -11,6 +11,7 @@ import { useParams } from "next/navigation";
 import { useAccount } from "wagmi";
 import Link from "next/link";
 import { getUserProfile, followUser, unfollowUser, getUserStats, checkFollowStatus } from "@/lib/user-system";
+import BottomNavigation from "@/components/BottomNavigation";
 
 export default function ProfilePage() {
   const params = useParams();
@@ -320,6 +321,9 @@ export default function ProfilePage() {
           </div>
         )}
       </div>
+
+      {/* 📱 하단 네비게이션 */}
+      <BottomNavigation />
     </div>
   );
 }

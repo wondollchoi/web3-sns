@@ -102,30 +102,72 @@ router.post('/',
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const {
+        tokenId,
         creatorAddress,
         title,
+        description,
         content,
+        contentType,
+        ipfsHash,
         mediaUrl,
+        metadataUri,
         metadataUrl,
         isForSale = false,
-        salePriceUSDC
+        price,
+        salePriceUSDC,
+        hashtags = []
       } = req.body;
       
-      console.log(`📝 Creating post: ${title} by ${creatorAddress}`);
+      console.log(`📝 Creating post: ${title} by ${creatorAddress}`, {
+        tokenId,
+        ipfsHash,
+        metadataUri,
+        hashtags
+      });
 
-      // 📝 게시물 생성
+      // 🔍 실제 tokenId 검증 (필수)
+      if (!tokenId || typeof tokenId !== 'number') {
+        res.status(400).json({
+          success: false,
+          error: {
+            message: 'Valid tokenId is required',
+            type: 'ValidationError'
+          }
+        });
+        return;
+      }
+
+      // 🔍 중복 tokenId 체크
+      const existingPost = await prisma.post.findUnique({
+        where: { token_id: BigInt(tokenId) }
+      });
+
+      if (existingPost) {
+        res.status(409).json({
+          success: false,
+          error: {
+            message: `Post with tokenId ${tokenId} already exists`,
+            type: 'ConflictError'
+          }
+        });
+        return;
+      }
+
+      // 📝 게시물 생성 (실제 데이터)
       const post = await prisma.post.create({
         data: {
-          token_id: Date.now(), // 임시 토큰 ID
+          token_id: BigInt(tokenId), // 실제 컨트랙트 tokenId
           creator_address: creatorAddress.toLowerCase(),
           current_owner: creatorAddress.toLowerCase(),
           title,
-          description: content,
-          content_type: 'text',
-          ipfs_hash: mediaUrl || '',
-          metadata_uri: metadataUrl || '',
+          description: description || content || '',
+          content_type: contentType || 'text',
+          ipfs_hash: ipfsHash || mediaUrl || '',
+          metadata_uri: metadataUri || metadataUrl || '',
           is_for_sale: isForSale,
-          price: salePriceUSDC ? Math.floor(parseFloat(salePriceUSDC.toString()) * 1e18) : null,
+          price: price ? Math.floor(parseFloat(price.toString()) * 1e18) : 
+                 salePriceUSDC ? Math.floor(parseFloat(salePriceUSDC.toString()) * 1e18) : null,
+          hashtags: hashtags,
           view_count: 0,
           like_count: 0,
           comment_count: 0,

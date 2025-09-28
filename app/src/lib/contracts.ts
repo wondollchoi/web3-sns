@@ -20,6 +20,7 @@ export const ERC1155_ABI = [
 // 🚨 우리 컨트랙트에 맞춘 실제 ABI
 export const POSTS_ABI = [
   // 📊 읽기 함수들
+  { type:"function", name:"currentTokenId", inputs:[], outputs:[{type:"uint256"}], stateMutability:"view" },
   { type:"function", name:"getPostInfo", inputs:[{name:"tokenId",type:"uint256"}],
     outputs:[
       {name:"creator",type:"address"},
@@ -64,6 +65,13 @@ export const POSTS_ABI = [
       {name:"contentURI",type:"string"},
       {name:"contentType",type:"uint8"}
     ], outputs:[{type:"uint256"}], stateMutability:"nonpayable" },
+
+  // 📡 이벤트들
+  { type:"event", name:"PostCreated", inputs:[
+      {name:"tokenId",type:"uint256",indexed:true},
+      {name:"creator",type:"address",indexed:true},
+      {name:"contentURI",type:"string",indexed:false}
+    ] },
 ] as const;
 
 /**

@@ -12,7 +12,11 @@
 
 import { useState, useEffect } from "react";
 import { useAccount, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
+import { useRouter } from "next/navigation";
+import { createPublicClient, http, parseAbiItem } from "viem";
+import { sepolia } from "viem/chains";
 import { POSTS_ADDR, POSTS_ABI } from "@/lib/contracts";
+import { savePostAfterMinting } from "@/lib/services";
 import Modal from "./Modal";
 
 // 📊 민팅 단계 정의
@@ -29,15 +33,75 @@ interface UploadResponse {
   error?: string;
 }
 
+/**
+ * 🔍 컨트랙트 이벤트에서 실제 tokenId 가져오기
+ */
+const getTokenIdFromContract = async (txHash: string): Promise<number> => {
+  try {
+    console.log('🔍 Getting tokenId from contract event for tx:', txHash);
+    
+    const publicClient = createPublicClient({
+      chain: sepolia,
+      transport: http()
+    });
+    
+    // 트랜잭션 영수증 가져오기
+    const receipt = await publicClient.getTransactionReceipt({
+      hash: txHash as `0x${string}`
+    });
+    
+    // PostCreated 이벤트 찾기
+    const postCreatedEvent = parseAbiItem('event PostCreated(uint256 indexed tokenId, address indexed creator, string contentURI)');
+    
+    const logs = await publicClient.getLogs({
+      address: POSTS_ADDR,
+      event: postCreatedEvent,
+      fromBlock: receipt.blockNumber,
+      toBlock: receipt.blockNumber
+    });
+    
+    // 해당 트랜잭션의 이벤트 찾기
+    const relevantLog = logs.find(log => 
+      log.transactionHash.toLowerCase() === txHash.toLowerCase()
+    );
+    
+    if (!relevantLog) {
+      throw new Error('PostCreated event not found in transaction');
+    }
+    
+    const tokenId = Number(relevantLog.args.tokenId);
+    console.log('✅ Retrieved tokenId from contract event:', tokenId);
+    
+    return tokenId;
+    
+  } catch (error) {
+    console.error('❌ Failed to get tokenId from contract:', error);
+    throw new Error(`Failed to retrieve tokenId from contract: ${error}`);
+  }
+};
+
+/**
+ * 📝 텍스트에서 해시태그 추출
+ */
+const extractHashtags = (text: string): string[] => {
+  if (!text) return [];
+  
+  const hashtagRegex = /#[a-zA-Z0-9가-힣_]+/g;
+  const matches = text.match(hashtagRegex);
+  
+  return matches ? matches.map(tag => tag.slice(1)) : []; // # 제거
+};
+
 export default function MintingFlow() {
   const [isMounted, setIsMounted] = useState(false);
+  const router = useRouter();
   
   // 🔧 SSR 호환성을 위한 마운트 체크
   useEffect(() => {
     setIsMounted(true);
   }, []);
 
-  const { isConnected } = useAccount();
+  const { address, isConnected } = useAccount();
   
   // 🎯 상태 관리
   const [currentStep, setCurrentStep] = useState<MintingStep>('select');
@@ -125,10 +189,55 @@ export default function MintingFlow() {
     });
   };
 
-  // 🎉 성공 시 완료 단계로 이동
-  if (isMinted && currentStep !== 'complete') {
-    setCurrentStep('complete');
-  }
+  // 🎉 성공 시 완료 단계로 이동 + 백엔드 저장 (필수)
+  useEffect(() => {
+    if (isMinted && currentStep !== 'complete' && uploadedData && txHash) {
+      const saveToBackend = async () => {
+        let retryCount = 0;
+        const maxRetries = 5;
+        
+        while (retryCount < maxRetries) {
+          try {
+            console.log(`🔗 Saving minted post to backend... (attempt ${retryCount + 1}/${maxRetries})`);
+            
+            // 실제 컨트랙트에서 tokenId 가져오기
+            const tokenId = await getTokenIdFromContract(txHash);
+            
+            await savePostAfterMinting({
+              tokenId,
+              title,
+              description,
+              contentType: file?.type || 'unknown',
+              ipfsHash: uploadedData.ipfsHash,
+              metadataUri: uploadedData.metadataURI,
+              creatorAddress: address!,
+              txHash,
+              price: 0,
+              hashtags: extractHashtags(description)
+            });
+            
+            console.log('✅ Post saved to backend successfully!');
+            setCurrentStep('complete');
+            return; // 성공하면 루프 종료
+            
+          } catch (error) {
+            retryCount++;
+            console.error(`❌ Failed to save post to backend (attempt ${retryCount}):`, error);
+            
+            if (retryCount >= maxRetries) {
+              setError(`🚨 중요: 민팅은 성공했지만 데이터베이스 저장에 실패했습니다.\n\n📋 다음 정보를 관리자에게 전달해주세요:\n• 트랜잭션: ${txHash}\n• IPFS 해시: ${uploadedData.ipfsHash}\n• 메타데이터: ${uploadedData.metadataURI}\n• 제목: ${title}\n\n⚠️ NFT는 정상적으로 생성되었으니 안심하세요!`);
+              return;
+            }
+            
+            // 재시도 전 대기 (exponential backoff)
+            await new Promise(resolve => setTimeout(resolve, Math.pow(2, retryCount) * 1000));
+          }
+        }
+      };
+      
+      saveToBackend();
+    }
+  }, [isMinted, currentStep, uploadedData, txHash, title, description, file, address]);
 
   // 🔧 SSR 중에는 로딩 표시
   if (!isMounted) {
@@ -314,20 +423,29 @@ export default function MintingFlow() {
               )}
             </div>
 
-            <button
-              onClick={() => {
-                setCurrentStep('select');
-                setFile(null);
-                setTitle("");
-                setDescription("");
-                setUploadedData(null);
-                setError(null);
-                setUploadProgress(0);
-              }}
-              className="w-full py-3 px-4 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700"
-            >
-              새 게시물 만들기
-            </button>
+            <div className="space-y-3">
+              <button
+                onClick={() => router.push('/')}
+                className="w-full py-3 px-4 bg-green-600 text-white font-medium rounded-lg hover:bg-green-700"
+              >
+                🏠 홈으로 이동 (피드에서 확인)
+              </button>
+              
+              <button
+                onClick={() => {
+                  setCurrentStep('select');
+                  setFile(null);
+                  setTitle("");
+                  setDescription("");
+                  setUploadedData(null);
+                  setError(null);
+                  setUploadProgress(0);
+                }}
+                className="w-full py-3 px-4 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700"
+              >
+                새 게시물 만들기
+              </button>
+            </div>
           </div>
         );
 

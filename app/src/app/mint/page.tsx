@@ -5,6 +5,7 @@
  */
 
 import MintingFlow from "@/components/MintingFlow";
+import BottomNavigation from "@/components/BottomNavigation";
 
 export default function MintPage() {
   return (
@@ -61,6 +62,9 @@ export default function MintPage() {
           </div>
         </div>
       </div>
+
+      {/* 📱 하단 네비게이션 */}
+      <BottomNavigation />
     </div>
   );
 }
