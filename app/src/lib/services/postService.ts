@@ -11,17 +11,14 @@
 import apiClient, { ApiResponse, Post, CreatePostRequest } from '../api';
 
 export interface PostListResponse {
-  success: boolean;
-  data: {
-    posts: Post[];
-    pagination: {
-      page: number;
-      limit: number;
-      total: number;
-      totalPages: number;
-      hasNext: boolean;
-      hasPrev: boolean;
-    };
+  posts: Post[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasNext: boolean;
+    hasPrev: boolean;
   };
 }
 
@@ -84,6 +81,22 @@ export const createPost = async (postData: CreatePostRequest): Promise<Post> => 
 };
 
 /**
+ * 사용자별 게시물 조회
+ */
+export const getUserPosts = async (address: string, page: number = 1, limit: number = 20): Promise<ApiResponse<PostListResponse>> => {
+  try {
+    const response = await apiClient.get<ApiResponse<PostListResponse>>(`/posts/user/${address}`, {
+      params: { page, limit }
+    });
+    console.log('🔍 getUserPosts API response:', JSON.stringify(response.data, null, 2));
+    return response.data;
+  } catch (error) {
+    console.error('❌ Error fetching user posts:', error);
+    throw error;
+  }
+};
+
+/**
  * 민팅 완료 후 백엔드에 게시물 정보 저장
  */
 export const savePostAfterMinting = async (mintingData: {
@@ -140,21 +153,6 @@ export const getPost = async (postId: string): Promise<Post> => {
     return response.data.data;
   } catch (error) {
     console.error('❌ Error fetching post:', error);
-    throw error;
-  }
-};
-
-/**
- * 사용자별 게시물 조회
- */
-export const getUserPosts = async (address: string, page: number = 1, limit: number = 20): Promise<PostListResponse> => {
-  try {
-    const response = await apiClient.get<ApiResponse<PostListResponse>>(`/posts/user/${address}`, {
-      params: { page, limit }
-    });
-    return response.data.data;
-  } catch (error) {
-    console.error('❌ Error fetching user posts:', error);
     throw error;
   }
 };

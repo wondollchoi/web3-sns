@@ -1,6 +1,3 @@
-// 🗄️ Web3 SNS Database Schema
-// Prisma ORM을 사용한 PostgreSQL 데이터베이스 설계
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -10,636 +7,470 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-/**
- * 👤 사용자 테이블
- * 
- * 지갑 기반 사용자 시스템:
- * - wallet_address가 Primary Key
- * - 프로필 정보 (닉네임, 바이오, 이미지)
- * - 팔로우 관계
- * - 관리자 권한
- */
+/// *
+///  * 👤 사용자 테이블
+///  * 
+///  * 지갑 기반 사용자 시스템:
+///  * - wallet_address가 Primary Key
+///  * - 프로필 정보 (닉네임, 바이오, 이미지)
+///  * - 팔로우 관계
+///  * - 관리자 권한
 model User {
-  wallet_address   String   @id @db.VarChar(42) // 0x... 형태의 지갑 주소
-  nickname        String   @unique @db.VarChar(50)
-  display_name    String?  @db.VarChar(100)
-  bio             String?  @db.Text
-  profile_image   String?  @db.Text // IPFS 해시
-  cover_image     String?  @db.Text // 커버 이미지 IPFS 해시
-  
-  // 상태 정보
-  is_verified     Boolean  @default(false)
-  is_admin        Boolean  @default(false)
-  reputation      Int      @default(50) // 평판 점수 (0-100)
-  
-  // 통계 정보 (캐싱용)
-  followers_count Int      @default(0)
-  following_count Int      @default(0)
-  posts_count     Int      @default(0)
-  
-  // 설정
-  is_public       Boolean  @default(true)
-  allow_dm        Boolean  @default(true)
-  
-  // 타임스탬프
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
-  last_active_at  DateTime @default(now())
-  
-  // 관계 설정
-  posts           Post[]
-  likes           PostLike[]
-  follows_given   Follow[] @relation("UserFollows")    // 내가 팔로우한 사람들
-  follows_received Follow[] @relation("UserFollowed")   // 나를 팔로우한 사람들
-  comments        Comment[]
-  reports_made    Report[] @relation("ReportMaker")
-  reports_received Report[] @relation("ReportTarget")
-  
+  wallet_address   String     @id @db.VarChar(42)
+  nickname         String     @unique @db.VarChar(50)
+  display_name     String?    @db.VarChar(100)
+  bio              String?
+  profile_image    String?
+  cover_image      String?
+  is_verified      Boolean    @default(false)
+  is_admin         Boolean    @default(false)
+  reputation       Int        @default(50)
+  followers_count  Int        @default(0)
+  following_count  Int        @default(0)
+  posts_count      Int        @default(0)
+  is_public        Boolean    @default(true)
+  allow_dm         Boolean    @default(true)
+  created_at       DateTime   @default(now())
+  updated_at       DateTime   @updatedAt
+  last_active_at   DateTime   @default(now())
+  pst_balance      Decimal    @default(0) @db.Decimal(65, 0)
+  usdc_balance     Decimal    @default(0) @db.Decimal(65, 0)
+  comments         Comment[]
+  follows_given    Follow[]   @relation("UserFollows")
+  follows_received Follow[]   @relation("UserFollowed")
+  likes            PostLike[]
+  posts            Post[]
+  reports_made     Report[]   @relation("ReportMaker")
+  reports_received Report[]   @relation("ReportTarget")
+
   @@map("users")
 }
 
-/**
- * 📝 게시물 메타데이터 테이블
- * 
- * 블록체인과 동기화되는 게시물 정보:
- * - token_id가 Primary Key (NFT ID와 동일)
- * - IPFS 메타데이터와 검색을 위한 텍스트 데이터
- * - 조회수, 좋아요 등 상호작용 통계
- */
+/// *
+///  * 📝 게시물 메타데이터 테이블
+///  * 
+///  * 블록체인과 동기화되는 게시물 정보:
+///  * - token_id가 Primary Key (NFT ID와 동일)
+///  * - IPFS 메타데이터와 검색을 위한 텍스트 데이터
+///  * - 조회수, 좋아요 등 상호작용 통계
 model Post {
-  token_id        BigInt   @id // NFT Token ID
-  creator_address String   @db.VarChar(42)
-  current_owner   String   @db.VarChar(42)
- // 콘텐츠 정보
-  title           String   @db.VarChar(200)
-  description     String?  @db.Text
-  content_type    String   @db.VarChar(20) // 'image', 'video', 'audio', 'text'
-  ipfs_hash       String   @db.VarChar(100) // 콘텐츠 IPFS 해시
-  metadata_uri    String   @db.Text // 메타데이터 IPFS URI
-  
-  // 블록체인 정보
-   price          Decimal? @db.Decimal(65, 0) // 현재 가격 (wei 단위, 오버플로우 방지)
-  is_for_sale     Boolean  @default(false)
-  total_supply    Int      @default(1) // ERC-1155 수량
-  
-  // 상호작용 통계 (캐싱용)
-  view_count      Int      @default(0)
-  like_count      Int      @default(0)
-  comment_count   Int      @default(0)
-  share_count     Int      @default(0)
-  
-  // 품질 점수 (알고리즘용)
-  quality_score   Float    @default(0.5) // 0.0 - 1.0
-  engagement_rate Float    @default(0.0) // 참여율
-  
-  // 해시태그 (검색 및 필터링용)
-  hashtags        String[] @default([]) // 해시태그 배열
-  
-  // 모더레이션
-  moderation_status String @default("active") // 'active', 'hidden', 'under_review'
-  moderation_reason String?
-  
-  // 타임스탬프
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
-  
-  // 관계 설정
-  creator         User     @relation(fields: [creator_address], references: [wallet_address])
-  likes           PostLike[]
-  comments        Comment[]
-  reports         Report[]
-  view_logs       ViewLog[]
-  price_history   PostPriceHistory[]
-  ad_revenue      PostAdRevenue[]
+  token_id            BigInt                   @id
+  creator_address     String                   @db.VarChar(42)
+  current_owner       String                   @db.VarChar(42)
+  title               String                   @db.VarChar(200)
+  description         String?
+  content_type        String                   @db.VarChar(20)
+  ipfs_hash           String                   @db.VarChar(100)
+  metadata_uri        String
+  price               Decimal?                 @db.Decimal(65, 0)
+  is_for_sale         Boolean                  @default(false)
+  total_supply        Int                      @default(1)
+  view_count          Int                      @default(0)
+  like_count          Int                      @default(0)
+  comment_count       Int                      @default(0)
+  share_count         Int                      @default(0)
+  quality_score       Float                    @default(0.5)
+  engagement_rate     Float                    @default(0.0)
+  moderation_status   String                   @default("active")
+  moderation_reason   String?
+  created_at          DateTime                 @default(now())
+  updated_at          DateTime                 @updatedAt
+  hashtags            String[]                 @default([])
+  comments            Comment[]
+  ad_revenue          PostAdRevenue[]
   investment_analysis PostInvestmentAnalysis[]
-  secondary_trades PostSecondaryTrade[]
-  
-  @@map("posts")
+  likes               PostLike[]
+  price_history       PostPriceHistory[]
+  secondary_trades    PostSecondaryTrade[]
+  creator             User                     @relation(fields: [creator_address], references: [wallet_address])
+  reports             Report[]
+  view_logs           ViewLog[]
+
   @@index([creator_address])
   @@index([created_at])
   @@index([quality_score, created_at])
+  @@map("posts")
 }
 
-/**
- * 👥 팔로우 관계 테이블
- * 
- * 사용자 간의 팔로우 관계:
- * - follower_address: 팔로우하는 사람
- * - following_address: 팔로우받는 사람
- */
+/// *
+///  * 👥 팔로우 관계 테이블
+///  * 
+///  * 사용자 간의 팔로우 관계:
+///  * - follower_address: 팔로우하는 사람
+///  * - following_address: 팔로우받는 사람
 model Follow {
   id                String   @id @default(cuid())
   follower_address  String   @db.VarChar(42)
   following_address String   @db.VarChar(42)
-  
   created_at        DateTime @default(now())
-  
-  // 관계 설정
   follower          User     @relation("UserFollows", fields: [follower_address], references: [wallet_address])
   following         User     @relation("UserFollowed", fields: [following_address], references: [wallet_address])
-  
+
   @@unique([follower_address, following_address])
   @@map("follows")
 }
 
-/**
- * ❤️ 좋아요 테이블
- * 
- * 게시물 좋아요 기록:
- * - 중복 방지를 위한 복합 유니크 키
- */
+/// *
+///  * ❤️ 좋아요 테이블
+///  * 
+///  * 게시물 좋아요 기록:
+///  * - 중복 방지를 위한 복합 유니크 키
 model PostLike {
   id           String   @id @default(cuid())
   user_address String   @db.VarChar(42)
   token_id     BigInt
-  
   created_at   DateTime @default(now())
-  
-  // 관계 설정
-  user         User     @relation(fields: [user_address], references: [wallet_address])
   post         Post     @relation(fields: [token_id], references: [token_id])
-  
+  user         User     @relation(fields: [user_address], references: [wallet_address])
+
   @@unique([user_address, token_id])
   @@map("post_likes")
 }
 
-/**
- * 💬 댓글 테이블
- * 
- * 게시물 댓글 시스템:
- * - 대댓글 지원 (parent_id)
- * - 좋아요 수 캐싱
- */
+/// *
+///  * 💬 댓글 테이블
+///  * 
+///  * 게시물 댓글 시스템:
+///  * - 대댓글 지원 (parent_id)
+///  * - 좋아요 수 캐싱
 model Comment {
-  id           String   @id @default(cuid())
-  user_address String   @db.VarChar(42)
+  id           String    @id @default(cuid())
+  user_address String    @db.VarChar(42)
   token_id     BigInt
-  parent_id    String?  // 대댓글의 경우 부모 댓글 ID
-  
-  content      String   @db.Text
-  like_count   Int      @default(0)
-  
-  created_at   DateTime @default(now())
-  updated_at   DateTime @updatedAt
-  
-  // 관계 설정
-  user         User     @relation(fields: [user_address], references: [wallet_address])
-  post         Post     @relation(fields: [token_id], references: [token_id])
-  parent       Comment? @relation("CommentReplies", fields: [parent_id], references: [id])
+  parent_id    String?
+  content      String
+  like_count   Int       @default(0)
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+  parent       Comment?  @relation("CommentReplies", fields: [parent_id], references: [id])
   replies      Comment[] @relation("CommentReplies")
-  
-  @@map("comments")
+  post         Post      @relation(fields: [token_id], references: [token_id])
+  user         User      @relation(fields: [user_address], references: [wallet_address])
+
   @@index([token_id, created_at])
+  @@map("comments")
 }
 
-/**
- * 👁️ 조회 로그 테이블
- * 
- * 게시물 조회 기록:
- * - 중복 조회 방지 (같은 사용자가 같은 게시물을 24시간 내 여러 번 조회)
- * - 조회 시간대별 분석
- */
+/// *
+///  * 👁️ 조회 로그 테이블
+///  * 
+///  * 게시물 조회 기록:
+///  * - 중복 조회 방지 (같은 사용자가 같은 게시물을 24시간 내 여러 번 조회)
+///  * - 조회 시간대별 분석
 model ViewLog {
   id           String   @id @default(cuid())
-  user_address String?  @db.VarChar(42) // null이면 익명 사용자
+  user_address String?  @db.VarChar(42)
   token_id     BigInt
-  ip_address   String?  @db.VarChar(45) // IPv6 지원
-  user_agent   String?  @db.Text
-  
+  ip_address   String?  @db.VarChar(45)
+  user_agent   String?
   viewed_at    DateTime @default(now())
-  
-  // 관계 설정
   post         Post     @relation(fields: [token_id], references: [token_id])
-  
-  @@map("view_logs")
+
   @@index([token_id, viewed_at])
   @@index([user_address, viewed_at])
+  @@map("view_logs")
 }
 
-/**
- * 🚨 신고 테이블
- * 
- * 사용자 신고 시스템:
- * - 게시물 신고
- * - 신고 이유 및 상세 내용
- * - 처리 상태
- */
+/// *
+///  * 🚨 신고 테이블
+///  * 
+///  * 사용자 신고 시스템:
+///  * - 게시물 신고
+///  * - 신고 이유 및 상세 내용
+///  * - 처리 상태
 model Report {
-  id                String   @id @default(cuid())
-  reporter_address  String   @db.VarChar(42)
-  target_address    String?  @db.VarChar(42) // 사용자 신고인 경우
-  token_id          BigInt?  // 게시물 신고인 경우
-  
-  reason            String   @db.VarChar(50) // 'spam', 'inappropriate', 'copyright', etc.
-  details           String?  @db.Text
-  
-  status            String   @default("pending") // 'pending', 'resolved', 'dismissed'
-  admin_notes       String?  @db.Text
-  resolved_by       String?  @db.VarChar(42) // 처리한 관리자
-  
-  created_at        DateTime @default(now())
-  resolved_at       DateTime?
-  
-  // 관계 설정
-  reporter          User     @relation("ReportMaker", fields: [reporter_address], references: [wallet_address])
-  target_user       User?    @relation("ReportTarget", fields: [target_address], references: [wallet_address])
-  target_post       Post?    @relation(fields: [token_id], references: [token_id])
-  
-  @@map("reports")
+  id               String    @id @default(cuid())
+  reporter_address String    @db.VarChar(42)
+  target_address   String?   @db.VarChar(42)
+  token_id         BigInt?
+  reason           String    @db.VarChar(50)
+  details          String?
+  status           String    @default("pending")
+  admin_notes      String?
+  resolved_by      String?   @db.VarChar(42)
+  created_at       DateTime  @default(now())
+  resolved_at      DateTime?
+  reporter         User      @relation("ReportMaker", fields: [reporter_address], references: [wallet_address])
+  target_user      User?     @relation("ReportTarget", fields: [target_address], references: [wallet_address])
+  target_post      Post?     @relation(fields: [token_id], references: [token_id])
+
   @@index([status, created_at])
+  @@map("reports")
 }
 
-/**
- * 📊 피드 캐시 테이블
- * 
- * 개인화된 피드 캐싱:
- * - 사용자별 추천 게시물 목록
- * - TTL을 통한 자동 만료
- */
+/// *
+///  * 📊 피드 캐시 테이블
+///  * 
+///  * 개인화된 피드 캐싱:
+///  * - 사용자별 추천 게시물 목록
+///  * - TTL을 통한 자동 만료
 model FeedCache {
   id           String   @id @default(cuid())
   user_address String   @db.VarChar(42)
-  feed_type    String   @db.VarChar(20) // 'home', 'trending', 'following'
-  post_ids     String   @db.Text // JSON 배열 형태의 token_id 목록
-  
+  feed_type    String   @db.VarChar(20)
+  post_ids     String
   created_at   DateTime @default(now())
   expires_at   DateTime
-  
-  @@map("feed_cache")
+
   @@index([user_address, feed_type])
   @@index([expires_at])
+  @@map("feed_cache")
 }
 
-/**
- * 💰 게시물 가격 히스토리 테이블
- * 
- * PST 토큰 경제 시스템:
- * - 게시물별 가격 변동 추적
- * - AMM 알고리즘 기반 동적 가격
- * - 거래량과 가격 상관관계 분석
- */
+/// *
+///  * 💰 게시물 가격 히스토리 테이블
+///  * 
+///  * PST 토큰 경제 시스템:
+///  * - 게시물별 가격 변동 추적
+///  * - AMM 알고리즘 기반 동적 가격
+///  * - 거래량과 가격 상관관계 분석
 model PostPriceHistory {
-  id                String   @id @default(cuid())
-  token_id          BigInt
-  
-  // 가격 정보 (wei 단위)
-  price_usdc        BigInt   // USDC 가격
-  price_pst         BigInt   // PST 가격
-  
-  // 거래 정보
-  trade_volume_24h  BigInt   @default(0) // 24시간 거래량
-  market_cap        BigInt   @default(0) // 시가총액
-  
-  // 가격 변동 요인
-  price_change_reason String @db.VarChar(50) // 'trade', 'ad_revenue', 'engagement'
-  triggered_by_user   String? @db.VarChar(42) // 가격 변동을 유발한 사용자
-  
-  // 알고리즘 요소
-  engagement_score    Float  @default(0.0) // 참여도 점수
-  quality_multiplier  Float  @default(1.0) // 품질 가중치
-  time_decay_factor   Float  @default(1.0) // 시간 감쇠 요소
-  
-  created_at        DateTime @default(now())
-  
-  // 관계 설정
-  post              Post     @relation(fields: [token_id], references: [token_id])
-  
-  @@map("post_price_history")
+  id                  String   @id @default(cuid())
+  token_id            BigInt
+  price_usdc          BigInt
+  price_pst           BigInt
+  trade_volume_24h    BigInt   @default(0)
+  market_cap          BigInt   @default(0)
+  price_change_reason String   @db.VarChar(50)
+  triggered_by_user   String?  @db.VarChar(42)
+  engagement_score    Float    @default(0.0)
+  quality_multiplier  Float    @default(1.0)
+  time_decay_factor   Float    @default(1.0)
+  created_at          DateTime @default(now())
+  post                Post     @relation(fields: [token_id], references: [token_id])
+
   @@index([token_id, created_at])
-  @@index([created_at]) // 전체 가격 트렌드 분석용
+  @@index([created_at])
+  @@map("post_price_history")
 }
 
-/**
- * 📈 광고 수익 테이블
- * 
- * 게시물별 일일 광고 수익:
- * - 조회수 기반 광고 수익
- * - PST 토큰으로 지급
- * - 창작자/소유자/네트워크 3자 분배
- */
+/// *
+///  * 📈 광고 수익 테이블
+///  * 
+///  * 게시물별 일일 광고 수익:
+///  * - 조회수 기반 광고 수익
+///  * - PST 토큰으로 지급
+///  * - 창작자/소유자/네트워크 3자 분배
 model PostAdRevenue {
-  id                String   @id @default(cuid())
-  token_id          BigInt
-  owner_address     String   @db.VarChar(42) // 현재 소유자
-  creator_address   String   @db.VarChar(42) // 원작 창작자
-  
-  // 수익 정보
-  date              DateTime @db.Date // 수익 발생 날짜
-  views_count       Int      // 해당 날짜 조회수
-  total_revenue_pst BigInt   // 총 PST 토큰 수익 (wei 단위)
-  revenue_usdc_equivalent BigInt // USDC 환산 가치
-  
-  // 수익 계산 요소
-  cpm_rate          Float    // CPM (Cost Per Mille) - 1000회 조회당 수익
-  engagement_bonus  Float    @default(0.0) // 참여도 보너스
-  quality_bonus     Float    @default(0.0) // 품질 보너스
-  
-  // 분배 정보 (wei 단위)
-  creator_share_pst   BigInt   // 창작자 몫 (5%)
-  owner_share_pst     BigInt   // 소유자 몫 (90%)
-  network_share_pst   BigInt   // 네트워크 몫 (5%)
-  
-  // 지급 상태 (각자 개별 지급)
-  creator_claimed   Boolean  @default(false)
-  owner_claimed     Boolean  @default(false)
-  network_claimed   Boolean  @default(false)
-  
-  creator_claimed_at DateTime?
-  owner_claimed_at   DateTime?
-  network_claimed_at DateTime?
-  
-  creator_tx_hash   String?  @db.VarChar(66)
-  owner_tx_hash     String?  @db.VarChar(66)
-  network_tx_hash   String?  @db.VarChar(66)
-  
-  created_at        DateTime @default(now())
-  
-  // 관계 설정
-  post              Post     @relation(fields: [token_id], references: [token_id])
-  
-  @@unique([token_id, date]) // 하루에 하나의 수익 기록
-  @@map("post_ad_revenue")
+  id                      String    @id @default(cuid())
+  token_id                BigInt
+  owner_address           String    @db.VarChar(42)
+  creator_address         String    @db.VarChar(42)
+  date                    DateTime  @db.Date
+  views_count             Int
+  total_revenue_pst       BigInt
+  revenue_usdc_equivalent BigInt
+  cpm_rate                Float
+  engagement_bonus        Float     @default(0.0)
+  quality_bonus           Float     @default(0.0)
+  creator_share_pst       BigInt
+  owner_share_pst         BigInt
+  network_share_pst       BigInt
+  creator_claimed         Boolean   @default(false)
+  owner_claimed           Boolean   @default(false)
+  network_claimed         Boolean   @default(false)
+  creator_claimed_at      DateTime?
+  owner_claimed_at        DateTime?
+  network_claimed_at      DateTime?
+  creator_tx_hash         String?   @db.VarChar(66)
+  owner_tx_hash           String?   @db.VarChar(66)
+  network_tx_hash         String?   @db.VarChar(66)
+  created_at              DateTime  @default(now())
+  post                    Post      @relation(fields: [token_id], references: [token_id])
+
+  @@unique([token_id, date])
   @@index([owner_address, date])
   @@index([creator_address, date])
   @@index([date, creator_claimed, owner_claimed])
+  @@map("post_ad_revenue")
 }
 
-/**
- * 🪙 PST 토큰 거래 히스토리
- * 
- * PST ↔ USDC 환전 기록:
- * - 플랫폼 내 교환소 거래
- * - 환율 변동 추적
- * - 유동성 풀 관리
- */
+/// *
+///  * 🪙 PST 토큰 거래 히스토리
+///  * 
+///  * PST ↔ USDC 환전 기록:
+///  * - 플랫폼 내 교환소 거래
+///  * - 환율 변동 추적
+///  * - 유동성 풀 관리
 model PSTTransaction {
-  id                String   @id @default(cuid())
-  user_address      String   @db.VarChar(42)
-  
-  // 거래 정보
-  transaction_type  String   @db.VarChar(20) // 'buy', 'sell', 'earn', 'reward'
-  pst_amount        BigInt   // PST 수량 (wei 단위)
-  usdc_amount       BigInt   // USDC 수량 (wei 단위)
-  exchange_rate     Float    // PST/USDC 환율
-  
-  // 거래 수수료
-  fee_pst           BigInt   @default(0) // PST 수수료
-  fee_usdc          BigInt   @default(0) // USDC 수수료
-  
-  // 거래 맥락
-  related_token_id  BigInt?  // 관련 게시물 (구매/수익 시)
-  related_action    String?  @db.VarChar(50) // 'post_purchase', 'ad_revenue', 'creation_reward'
-  
-  // 블록체인 정보
-  tx_hash           String?  @db.VarChar(66) // 온체인 거래 해시
-  block_number      BigInt?  // 블록 번호
-  gas_used          BigInt?  // 사용된 가스
-  
-  created_at        DateTime @default(now())
-  
-  @@map("pst_transactions")
+  id               String   @id @default(cuid())
+  user_address     String   @db.VarChar(42)
+  transaction_type String   @db.VarChar(20)
+  pst_amount       BigInt
+  usdc_amount      BigInt
+  exchange_rate    Float
+  fee_pst          BigInt   @default(0)
+  fee_usdc         BigInt   @default(0)
+  related_token_id BigInt?
+  related_action   String?  @db.VarChar(50)
+  tx_hash          String?  @db.VarChar(66)
+  block_number     BigInt?
+  gas_used         BigInt?
+  created_at       DateTime @default(now())
+
   @@index([user_address, created_at])
   @@index([transaction_type, created_at])
   @@index([related_token_id])
+  @@map("pst_transactions")
 }
 
-/**
- * 🔄 2차 거래 기록 테이블
- * 
- * NFT 거래 및 수수료 분배:
- * - 판매자 → 구매자 거래 기록
- * - 3자 분배: 판매자 90% + 창작자 5% + 네트워크 5%
- * - 개별 지급 상태 추적
- */
+/// *
+///  * 🔄 2차 거래 기록 테이블
+///  * 
+///  * NFT 거래 및 수수료 분배:
+///  * - 판매자 → 구매자 거래 기록
+///  * - 3자 분배: 판매자 90% + 창작자 5% + 네트워크 5%
+///  * - 개별 지급 상태 추적
 model PostSecondaryTrade {
-  id                String   @id @default(cuid())
-  token_id          BigInt
-  
-  // 거래 당사자
-  seller_address    String   @db.VarChar(42) // 판매자
-  buyer_address     String   @db.VarChar(42) // 구매자
-  creator_address   String   @db.VarChar(42) // 원작 창작자 (로열티 받을 주소)
-  
-  // 거래 금액
-  total_price       BigInt   // 총 거래 금액 (USDC wei)
-  seller_revenue    BigInt   // 판매자가 받는 금액 (90%)
-  creator_royalty   BigInt   // 창작자 로열티 (5%)
-  network_fee       BigInt   // 네트워크 수수료 (5%)
-  
-  // 결제 방식
-  payment_method    String   @db.VarChar(20) // 'usdc', 'pst', 'mixed'
-  pst_amount        BigInt?  // PST로 결제한 부분
-  usdc_amount       BigInt?  // USDC로 결제한 부분
-  exchange_rate     Float?   // PST/USDC 환율 (PST 결제 시)
-  
-  // 지급 상태 (각자 개별 지급)
-  seller_paid       Boolean  @default(false)  // 판매자 지급 완료
-  royalty_paid      Boolean  @default(false)  // 창작자 로열티 지급 완료
-  network_paid      Boolean  @default(false)  // 네트워크 수수료 지급 완료
-  
-  seller_paid_at    DateTime?
-  royalty_paid_at   DateTime?
-  network_paid_at   DateTime?
-  
-  seller_tx_hash    String?  @db.VarChar(66) // 판매자 지급 트랜잭션
-  royalty_tx_hash   String?  @db.VarChar(66) // 로열티 지급 트랜잭션
-  network_tx_hash   String?  @db.VarChar(66) // 네트워크 수수료 지급 트랜잭션
-  
-  // 블록체인 정보
-  trade_tx_hash     String?  @db.VarChar(66) // 거래 트랜잭션 해시
-  block_number      BigInt?  // 블록 번호
-  gas_fee           BigInt?  // 가스 수수료
-  
-  created_at        DateTime @default(now())
-  
-  // 관계 설정
-  post              Post     @relation(fields: [token_id], references: [token_id])
-  
-  @@map("post_secondary_trades")
+  id              String    @id @default(cuid())
+  token_id        BigInt
+  seller_address  String    @db.VarChar(42)
+  buyer_address   String    @db.VarChar(42)
+  creator_address String    @db.VarChar(42)
+  total_price     BigInt
+  seller_revenue  BigInt
+  creator_royalty BigInt
+  network_fee     BigInt
+  payment_method  String    @db.VarChar(20)
+  pst_amount      BigInt?
+  usdc_amount     BigInt?
+  exchange_rate   Float?
+  seller_paid     Boolean   @default(false)
+  royalty_paid    Boolean   @default(false)
+  network_paid    Boolean   @default(false)
+  seller_paid_at  DateTime?
+  royalty_paid_at DateTime?
+  network_paid_at DateTime?
+  seller_tx_hash  String?   @db.VarChar(66)
+  royalty_tx_hash String?   @db.VarChar(66)
+  network_tx_hash String?   @db.VarChar(66)
+  trade_tx_hash   String?   @db.VarChar(66)
+  block_number    BigInt?
+  gas_fee         BigInt?
+  created_at      DateTime  @default(now())
+  post            Post      @relation(fields: [token_id], references: [token_id])
+
   @@index([token_id, created_at])
   @@index([seller_address, created_at])
   @@index([buyer_address, created_at])
   @@index([creator_address, royalty_paid])
   @@index([seller_paid, royalty_paid, network_paid])
+  @@map("post_secondary_trades")
 }
 
-/**
- * 💰 창작자 로열티 수익 집계 테이블
- * 
- * 창작자별 로열티 수익 추적:
- * - 일별/월별 로열티 집계
- * - 광고 수익 + 2차 거래 로열티 통합
- * - 세금 신고용 데이터
- */
+/// *
+///  * 💰 창작자 로열티 수익 집계 테이블
+///  * 
+///  * 창작자별 로열티 수익 추적:
+///  * - 일별/월별 로열티 집계
+///  * - 광고 수익 + 2차 거래 로열티 통합
+///  * - 세금 신고용 데이터
 model CreatorRoyaltyEarnings {
-  id                String   @id @default(cuid())
-  creator_address   String   @db.VarChar(42)
-  
-  // 기간
-  period_type       String   @db.VarChar(10) // 'daily', 'monthly', 'yearly'
-  period_date       DateTime @db.Date // 해당 기간의 날짜
-  
-  // 광고 수익
-  ad_revenue_pst    BigInt   @default(0) // 광고 수익 (PST)
-  ad_revenue_count  Int      @default(0) // 광고 수익 건수
-  
-  // 2차 거래 로열티
-  royalty_revenue_usdc BigInt @default(0) // 로열티 수익 (USDC)
-  royalty_count     Int      @default(0) // 로열티 수익 건수
-  
-  // 총합
-  total_revenue_pst BigInt   @default(0) // PST 총 수익
-  total_revenue_usdc BigInt  @default(0) // USDC 총 수익
-  total_revenue_usdc_equivalent BigInt @default(0) // 전체 USDC 환산
-  
-  // 메타데이터
-  last_updated      DateTime @default(now())
-  
+  id                            String   @id @default(cuid())
+  creator_address               String   @db.VarChar(42)
+  period_type                   String   @db.VarChar(10)
+  period_date                   DateTime @db.Date
+  ad_revenue_pst                BigInt   @default(0)
+  ad_revenue_count              Int      @default(0)
+  royalty_revenue_usdc          BigInt   @default(0)
+  royalty_count                 Int      @default(0)
+  total_revenue_pst             BigInt   @default(0)
+  total_revenue_usdc            BigInt   @default(0)
+  total_revenue_usdc_equivalent BigInt   @default(0)
+  last_updated                  DateTime @default(now())
+
   @@unique([creator_address, period_type, period_date])
-  @@map("creator_royalty_earnings")
   @@index([creator_address, period_date])
   @@index([period_type, period_date])
+  @@map("creator_royalty_earnings")
 }
 
-/**
- * 💎 게시물 투자 분석 테이블
- * 
- * NFT 투자 관점의 게시물 분석:
- * - ROI (투자 수익률) 추적
- * - 보유 기간별 수익 계산
- * - 투자자별 포트폴리오 관리
- */
+/// *
+///  * 💎 게시물 투자 분석 테이블
+///  * 
+///  * NFT 투자 관점의 게시물 분석:
+///  * - ROI (투자 수익률) 추적
+///  * - 보유 기간별 수익 계산
+///  * - 투자자별 포트폴리오 관리
 model PostInvestmentAnalysis {
-  id                String   @id @default(cuid())
-  token_id          BigInt
-  owner_address     String   @db.VarChar(42)
-  
-  // 투자 정보
-  purchase_price    BigInt   // 구매 가격 (USDC wei)
-  purchase_date     DateTime // 구매 날짜
-  purchase_tx_hash  String?  @db.VarChar(66) // 구매 트랜잭션
-  
-  // 수익 계산
-  total_ad_revenue  BigInt   @default(0) // 누적 광고 수익
-  unrealized_gain   BigInt   @default(0) // 미실현 이익 (현재가 - 구매가)
-  realized_gain     BigInt   @default(0) // 실현 이익 (판매 시)
-  
-  // 성과 지표
-  roi_percentage    Float    @default(0.0) // ROI % = (수익/투자금) * 100
-  holding_period_days Int    @default(0)    // 보유 기간 (일)
-  daily_yield       Float    @default(0.0)  // 일일 수익률
-  annualized_return Float    @default(0.0)  // 연환산 수익률
-  
-  // 판매 정보 (해당되는 경우)
-  sale_price        BigInt?  // 판매 가격
-  sale_date         DateTime?
-  sale_tx_hash      String?  @db.VarChar(66) // 판매 트랜잭션
-  
-  // 메타 정보
-  last_calculated   DateTime @default(now())
-  is_active         Boolean  @default(true) // 현재 보유 중인지 여부
-  
-  // 관계 설정
-  post              Post     @relation(fields: [token_id], references: [token_id])
-  
+  id                  String    @id @default(cuid())
+  token_id            BigInt
+  owner_address       String    @db.VarChar(42)
+  purchase_price      BigInt
+  purchase_date       DateTime
+  purchase_tx_hash    String?   @db.VarChar(66)
+  total_ad_revenue    BigInt    @default(0)
+  unrealized_gain     BigInt    @default(0)
+  realized_gain       BigInt    @default(0)
+  roi_percentage      Float     @default(0.0)
+  holding_period_days Int       @default(0)
+  daily_yield         Float     @default(0.0)
+  annualized_return   Float     @default(0.0)
+  sale_price          BigInt?
+  sale_date           DateTime?
+  sale_tx_hash        String?   @db.VarChar(66)
+  last_calculated     DateTime  @default(now())
+  is_active           Boolean   @default(true)
+  post                Post      @relation(fields: [token_id], references: [token_id])
+
   @@unique([token_id, owner_address, purchase_date])
-  @@map("post_investment_analysis")
   @@index([owner_address, roi_percentage])
   @@index([token_id, purchase_date])
   @@index([is_active, roi_percentage])
+  @@map("post_investment_analysis")
 }
 
-/**
- * 📊 일일 플랫폼 통계 테이블
- * 
- * 전체 플랫폼 경제 지표:
- * - PST 토큰 공급량 변화
- * - 전체 거래량 추적
- * - 사용자 활동 지표
- */
+/// *
+///  * 📊 일일 플랫폼 통계 테이블
+///  * 
+///  * 전체 플랫폼 경제 지표:
+///  * - PST 토큰 공급량 변화
+///  * - 전체 거래량 추적
+///  * - 사용자 활동 지표
 model DailyPlatformStats {
-  id                    String   @id @default(cuid())
-  date                  DateTime @unique @db.Date
-  
-  // PST 토큰 지표
-  pst_total_supply      BigInt   // 총 공급량
-  pst_circulating_supply BigInt  // 유통량
-  pst_burned_today      BigInt   @default(0) // 일일 소각량
-  pst_minted_today      BigInt   @default(0) // 일일 발행량
-  
-  // USDC 지표
-  usdc_volume_24h       BigInt   // 24시간 USDC 거래량
-  usdc_liquidity_pool   BigInt   // 유동성 풀 USDC
-  
-  // 사용자 활동
-  active_users_24h      Int      // 24시간 활성 사용자
-  new_users_24h         Int      // 24시간 신규 사용자
-  posts_created_24h     Int      // 24시간 신규 게시물
-  
-  // 거래 활동
-  nft_trades_24h        Int      // 24시간 NFT 거래 수
-  total_ad_revenue_24h  BigInt   // 24시간 총 광고 수익
-  
-  // 환율
-  pst_usdc_rate_open    Float    // 시가
-  pst_usdc_rate_close   Float    // 종가
-  pst_usdc_rate_high    Float    // 고가
-  pst_usdc_rate_low     Float    // 저가
-  
-  created_at            DateTime @default(now())
-  
-  @@map("daily_platform_stats")
+  id                     String   @id @default(cuid())
+  date                   DateTime @unique @db.Date
+  pst_total_supply       BigInt
+  pst_circulating_supply BigInt
+  pst_burned_today       BigInt   @default(0)
+  pst_minted_today       BigInt   @default(0)
+  usdc_volume_24h        BigInt
+  usdc_liquidity_pool    BigInt
+  active_users_24h       Int
+  new_users_24h          Int
+  posts_created_24h      Int
+  nft_trades_24h         Int
+  total_ad_revenue_24h   BigInt
+  pst_usdc_rate_open     Float
+  pst_usdc_rate_close    Float
+  pst_usdc_rate_high     Float
+  pst_usdc_rate_low      Float
+  created_at             DateTime @default(now())
+
   @@index([date])
+  @@map("daily_platform_stats")
 }
 
-/**
- * 🔔 알림 테이블
- * 
- * 실시간 알림 시스템:
- * - 좋아요, 댓글, 팔로우 알림
- * - 읽음 상태 관리
- * - 가격 변동, 수익 알림 추가
- */
+/// *
+///  * 🔔 알림 테이블
+///  * 
+///  * 실시간 알림 시스템:
+///  * - 좋아요, 댓글, 팔로우 알림
+///  * - 읽음 상태 관리
+///  * - 가격 변동, 수익 알림 추가
 model Notification {
-  id              String   @id @default(cuid())
-  user_address    String   @db.VarChar(42) // 알림 받을 사용자
-  actor_address   String?  @db.VarChar(42) // 알림을 발생시킨 사용자 (시스템 알림은 null)
-  
-  type            String   @db.VarChar(20) // 'like', 'comment', 'follow', 'mention', 'price_change', 'ad_revenue'
-  title           String   @db.VarChar(100)
-  message         String   @db.Text
-  
-  related_token_id BigInt? // 관련 게시물 ID
-  amount_pst      BigInt?  // PST 수량 (수익 알림 시)
-  amount_usdc     BigInt?  // USDC 수량 (수익 알림 시)
-  
-  is_read         Boolean  @default(false)
-  created_at      DateTime @default(now())
-  
-  @@map("notifications")
-  @@index([user_address, is_read, created_at])
-}
+  id               String   @id @default(cuid())
+  user_address     String   @db.VarChar(42)
+  actor_address    String?  @db.VarChar(42)
+  type             String   @db.VarChar(20)
+  title            String   @db.VarChar(100)
+  message          String
+  related_token_id BigInt?
+  amount_pst       BigInt?
+  amount_usdc      BigInt?
+  is_read          Boolean  @default(false)
+  created_at       DateTime @default(now())
 
-/**
- * 🎯 개발 지식 포인트:
- * 
- * 1. **인덱스 전략**:
- *    - 자주 검색되는 컬럼에 인덱스 추가
- *    - 복합 인덱스로 정렬 쿼리 최적화
- *    - @@index([컬럼1, 컬럼2]) 형태로 설정
- * 
- * 2. **관계 설정**:
- *    - @relation으로 외래키 관계 정의
- *    - 양방향 관계 설정 (User ↔ Post)
- *    - 역방향 이름 지정 ("UserFollows", "UserFollowed")
- * 
- * 3. **데이터 타입 최적화**:
- *    - @db.VarChar(42): 이더리움 주소 고정 길이
- *    - BigInt: 블록체인 숫자 (token_id, wei)
- *    - DateTime: 자동 타임스탬프
- * 
- * 4. **캐싱 전략**:
- *    - 통계 수치를 테이블에 저장 (비정규화)
- *    - FeedCache로 복잡한 쿼리 결과 캐싱
- *    - TTL로 캐시 자동 만료
- */
+  @@index([user_address, is_read, created_at])
+  @@map("notifications")
+}

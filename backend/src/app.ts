@@ -145,21 +145,16 @@ app.use((req, res) => {
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`
-🚀 Web3 SNS Backend API Server Started!
+Web3 SNS Backend API Server Started!
 
-📍 Server Info:
+Server Info:
    Port: ${PORT}
    Environment: ${process.env.NODE_ENV || 'development'}
    
-🌐 Available URLs:
+Available URLs:
    Health Check: http://localhost:${PORT}/health
    API Info: http://localhost:${PORT}/api
    
-📊 Next Steps:
-   1. Set up PostgreSQL database
-   2. Configure Redis cache
-   3. Implement API routes
-   4. Connect to frontend
 `);
   });
 }

@@ -104,6 +104,29 @@ export const unfollowUser = async (targetAddress: string, followerAddress: strin
 };
 
 /**
+ * 사용자 토큰 잔액 조회 (간단 버전)
+ */
+export interface TokenBalance {
+  address: string;
+  balances: {
+    pst: number;
+    usdc: number;
+    pstRaw: string;
+    usdcRaw: string;
+  };
+}
+
+export const getUserBalance = async (address: string): Promise<TokenBalance> => {
+  try {
+    const response = await apiClient.get<ApiResponse<TokenBalance>>(`/users/${address}/balance`);
+    return response.data.data;
+  } catch (error) {
+    console.error('❌ Error fetching user balance:', error);
+    throw error;
+  }
+};
+
+/**
  * 팔로워 목록 조회
  */
 export const getFollowers = async (address: string, page: number = 1, limit: number = 20): Promise<UserListResponse> => {
@@ -154,7 +177,7 @@ export const searchUsers = async (query: string, page: number = 1, limit: number
 export const checkAdminStatus = async (address: string): Promise<boolean> => {
   try {
     const user = await getUserProfile(address);
-    return user.is_admin;
+    return user.isAdmin;
   } catch (error) {
     console.error('❌ Error checking admin status:', error);
     return false;
@@ -209,9 +232,9 @@ export const getUserStats = async (address: string): Promise<{
   try {
     const user = await getUserProfile(address);
     return {
-      followersCount: user.followers_count,
-      followingCount: user.following_count,
-      postsCount: user.posts_count,
+      followersCount: user.followersCount,
+      followingCount: user.followingCount,
+      postsCount: user.postsCount,
       reputation: user.reputation,
     };
   } catch (error) {
@@ -226,7 +249,7 @@ export const getUserStats = async (address: string): Promise<{
 export const checkFollowStatus = async (followerAddress: string, targetAddress: string): Promise<boolean> => {
   try {
     const followers = await getFollowers(targetAddress, 1, 1000); // 충분히 큰 limit
-    return followers.data.users.some(user => user.wallet_address.toLowerCase() === followerAddress.toLowerCase());
+    return followers.data.users.some(user => user.walletAddress.toLowerCase() === followerAddress.toLowerCase());
   } catch (error) {
     console.error('❌ Error checking follow status:', error);
     return false;

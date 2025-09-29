@@ -820,4 +820,66 @@ router.post('/:address/admin',
   }
 );
 
+/**
+ * 📊 사용자 토큰 잔액 조회 (간단 버전)
+ * GET /api/v1/users/:address/balance
+ */
+router.get('/:address/balance',
+  [
+    param('address')
+      .isLength({ min: 42, max: 42 })
+      .matches(/^0x[a-fA-F0-9]{40}$/)
+      .withMessage('Valid Ethereum wallet address required'),
+    checkValidationResult
+  ],
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { address } = req.params;
+      
+      console.log(`💰 Fetching token balance for user: ${address}`);
+
+      // 사용자 잔액 조회 (Prisma 클라이언트 사용)
+           const user = await prisma.user.findUnique({
+             where: {
+               wallet_address: address.toLowerCase()
+             },
+             select: {
+               wallet_address: true,
+               pst_balance: true,
+               usdc_balance: true
+             }
+           });
+
+           if (!user) {
+             res.status(404).json({
+               success: false,
+               error: {
+                 message: 'User not found',
+                 type: 'NotFoundError'
+               }
+             });
+             return;
+           }
+
+      // 타입 안전한 잔액 반환
+      res.json({
+        success: true,
+        data: {
+          address: address.toLowerCase(),
+          balances: {
+            pst: Number(user.pst_balance || 0),
+            usdc: Number(user.usdc_balance || 0), // USDC 원래 값 (테스트용)
+            pstRaw: (user.pst_balance || 0).toString(),
+            usdcRaw: (user.usdc_balance || 0).toString()
+          }
+        }
+      });
+
+    } catch (error) {
+      console.error('❌ Error fetching user balance:', error);
+      next(error);
+    }
+  }
+);
+
 export default router;
