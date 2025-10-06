@@ -9,6 +9,7 @@
  */
 
 import apiClient, { ApiResponse, FeedResponse, TrendingResponse, FeedStats, Post } from '../api';
+import { PostListResponse } from './postService';
 
 export interface PersonalizedFeedParams {
   address: string;
@@ -203,16 +204,24 @@ export const getRecommendedPosts = async (userAddress: string, limit: number = 2
  */
 export const getLatestFeedPosts = async (limit: number = 20): Promise<Post[]> => {
   try {
-    const response = await getTrendingPosts({ period: '24h', limit });
+    console.log('🔍 getLatestFeedPosts called with limit:', limit);
+    console.log('🔍 API base URL:', apiClient.defaults.baseURL);
     
-    // 최신순으로 정렬
-    const sortedPosts = response.posts.sort((a, b) => 
-      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    // 기본 Posts API 사용 (트렌딩 피드가 비어있을 때 대체)
+    const response = await apiClient.get<ApiResponse<PostListResponse>>('/posts', {
+      params: { page: 1, limit }
+    });
     
-    return sortedPosts;
+    console.log('✅ getLatestFeedPosts response:', response.status, response.data.success);
+    return response.data.data.posts;
   } catch (error) {
     console.error('❌ Error fetching latest posts:', error);
+    console.error('❌ Error details:', {
+      message: (error as any)?.message,
+      status: (error as any)?.response?.status,
+      statusText: (error as any)?.response?.statusText,
+      data: (error as any)?.response?.data
+    });
     throw error;
   }
 };
@@ -222,14 +231,32 @@ export const getLatestFeedPosts = async (limit: number = 20): Promise<Post[]> =>
  */
 export const getPopularFeedPosts = async (limit: number = 20): Promise<Post[]> => {
   try {
-    const response = await getTrendingPosts({ period: '24h', limit });
+    console.log('🔍 getPopularFeedPosts called with limit:', limit);
+    console.log('🔍 API base URL:', apiClient.defaults.baseURL);
     
-    // 트렌딩 스코어순으로 정렬 (이미 정렬되어 있지만 명시적으로)
-    const sortedPosts = response.posts.sort((a, b) => b.trendingScore - a.trendingScore);
+    // 기본 Posts API 사용 (트렌딩 피드가 비어있을 때 대체)
+    const response = await apiClient.get<ApiResponse<PostListResponse>>('/posts', {
+      params: { page: 1, limit }
+    });
+    
+    console.log('✅ getPopularFeedPosts response:', response.status, response.data.success);
+    
+    // 인기순으로 정렬 (좋아요 + 댓글 수)
+    const sortedPosts = response.data.data.posts.sort((a: Post, b: Post) => {
+      const scoreA = (a.engagement?.likeCount || 0) + (a.engagement?.commentCount || 0);
+      const scoreB = (b.engagement?.likeCount || 0) + (b.engagement?.commentCount || 0);
+      return scoreB - scoreA;
+    });
     
     return sortedPosts;
   } catch (error) {
     console.error('❌ Error fetching popular posts:', error);
+    console.error('❌ Error details:', {
+      message: (error as any)?.message,
+      status: (error as any)?.response?.status,
+      statusText: (error as any)?.response?.statusText,
+      data: (error as any)?.response?.data
+    });
     throw error;
   }
 };

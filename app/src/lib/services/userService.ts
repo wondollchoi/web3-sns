@@ -34,6 +34,36 @@ export interface UserListResponse {
   };
 }
 
+export interface FollowersResponse {
+  success: boolean;
+  data: {
+    followers: User[];
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+      hasNext: boolean;
+      hasPrev: boolean;
+    };
+  };
+}
+
+export interface FollowingResponse {
+  success: boolean;
+  data: {
+    following: User[];
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+      hasNext: boolean;
+      hasPrev: boolean;
+    };
+  };
+}
+
 /**
  * 사용자 프로필 생성
  */
@@ -129,12 +159,12 @@ export const getUserBalance = async (address: string): Promise<TokenBalance> => 
 /**
  * 팔로워 목록 조회
  */
-export const getFollowers = async (address: string, page: number = 1, limit: number = 20): Promise<UserListResponse> => {
+export const getFollowers = async (address: string, page: number = 1, limit: number = 20): Promise<FollowersResponse> => {
   try {
-    const response = await apiClient.get<ApiResponse<UserListResponse>>(`/users/${address}/followers`, {
+    const response = await apiClient.get<FollowersResponse>(`/users/${address}/followers`, {
       params: { page, limit }
     });
-    return response.data.data;
+    return response.data;
   } catch (error) {
     console.error('❌ Error fetching followers:', error);
     throw error;
@@ -144,12 +174,12 @@ export const getFollowers = async (address: string, page: number = 1, limit: num
 /**
  * 팔로잉 목록 조회
  */
-export const getFollowing = async (address: string, page: number = 1, limit: number = 20): Promise<UserListResponse> => {
+export const getFollowing = async (address: string, page: number = 1, limit: number = 20): Promise<FollowingResponse> => {
   try {
-    const response = await apiClient.get<ApiResponse<UserListResponse>>(`/users/${address}/following`, {
+    const response = await apiClient.get<FollowingResponse>(`/users/${address}/following`, {
       params: { page, limit }
     });
-    return response.data.data;
+    return response.data;
   } catch (error) {
     console.error('❌ Error fetching following:', error);
     throw error;
@@ -249,7 +279,7 @@ export const getUserStats = async (address: string): Promise<{
 export const checkFollowStatus = async (followerAddress: string, targetAddress: string): Promise<boolean> => {
   try {
     const followers = await getFollowers(targetAddress, 1, 1000); // 충분히 큰 limit
-    return followers.data.users.some(user => user.walletAddress.toLowerCase() === followerAddress.toLowerCase());
+    return followers.data.followers.some((user: User) => user.walletAddress.toLowerCase() === followerAddress.toLowerCase());
   } catch (error) {
     console.error('❌ Error checking follow status:', error);
     return false;

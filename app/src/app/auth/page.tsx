@@ -11,7 +11,7 @@
  */
 
 import { useState, useEffect } from "react";
-import { useAccount, useConnect, useDisconnect } from "wagmi";
+import { useAccount, useConnect, useDisconnect, useSignMessage } from "wagmi";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { getUserProfile, createUserProfileWithData } from "@/lib/user-system";
@@ -29,6 +29,7 @@ export default function AuthPage() {
   const { address, isConnected } = useAccount();
   const { connect } = useConnect();
   const { disconnect } = useDisconnect();
+  const { signMessageAsync } = useSignMessage();
   const router = useRouter();
   
   const [currentStep, setCurrentStep] = useState<AuthStep>('select');
@@ -55,16 +56,21 @@ export default function AuthPage() {
   // 로그인 처리
   const handleLogin = async () => {
     if (!address) return;
-    
+
     setIsLoading(true);
     setError(null);
-    
+
     try {
       const profile = await getUserProfile(address);
-      
+
       if (profile) {
-        // 기존 회원 - 로그인 성공
-        await login(address);
+        // 기존 회원 - 로그인 성공 (지갑 서명 포함)
+        const signMessage = async (message: string): Promise<string> => {
+          const signature = await signMessageAsync({ message });
+          return signature;
+        };
+
+        await login(address, signMessage);
         router.push('/');
       } else {
         // 신규 회원 - 회원가입으로 안내
@@ -82,27 +88,33 @@ export default function AuthPage() {
   // 회원가입 처리
   const handleSignup = async () => {
     if (!address) return;
-    
+
     setIsLoading(true);
     setError(null);
-    
+
     try {
       const existingProfile = await getUserProfile(address);
-      
+
       if (existingProfile) {
         // 이미 가입된 회원
         setError('이미 가입된 지갑입니다. 로그인을 진행해주세요.');
         setCurrentStep('select');
         return;
       }
-      
+
       // 신규 회원가입 (사용자 입력 데이터 포함)
       const newProfile = await createUserProfileWithData(address, profileData);
-      
+
       if (newProfile) {
-        await login(address);
+        // 회원가입 후 로그인 (지갑 서명 포함)
+        const signMessage = async (message: string): Promise<string> => {
+          const signature = await signMessageAsync({ message });
+          return signature;
+        };
+
+        await login(address, signMessage);
         setCurrentStep('signup-complete');
-        
+
         // 2초 후 메인 페이지로 이동
         setTimeout(() => {
           router.push('/');
@@ -110,7 +122,7 @@ export default function AuthPage() {
       } else {
         setError('회원가입 중 오류가 발생했습니다.');
       }
-      
+
     } catch (error) {
       console.error('Signup error:', error);
       setError('회원가입 중 오류가 발생했습니다.');

@@ -9,6 +9,9 @@ import userRoutes from './users';
 import postRoutes from './posts';     // 게시물 라우터 임포트
 import revenueRoutes from './revenue'; // 수익 라우터 임포트
 import feedRoutes from './feed';       // 피드 라우터 임포트
+import authRouter from './auth';       // 인증 라우터 임포트
+import searchRouter from './search';   // 검색 라우터 임포트
+import uploadRouter from './upload';   // 업로드 라우터 임포트
 
 const router = Router();
 
@@ -83,5 +86,8 @@ router.use('/v1/users', userRoutes);
 router.use('/v1/posts', postRoutes);     // 게시물 라우터 연결
 router.use('/v1/revenue', revenueRoutes); // 수익 라우터 연결
 router.use('/v1/feed', feedRoutes);       // 피드 라우터 연결
+router.use('/auth', authRouter);         // 인증 라우터 연결
+router.use('/search', searchRouter);     // 검색 라우터 연결
+router.use('/upload', uploadRouter);     // 업로드 라우터 연결
 
 export default router;

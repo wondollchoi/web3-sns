@@ -126,35 +126,68 @@ function loadAuthFromStorage(): boolean {
 }
 
 /**
- * 🚪 로그인 처리
+ * 🚪 로그인 처리 (지갑 서명 기반)
  */
-export async function login(walletAddress: string): Promise<boolean> {
+export async function login(walletAddress: string, signMessage: (message: string) => Promise<string>): Promise<boolean> {
   try {
-    console.log('🔐 Logging in with wallet:', walletAddress);
-    console.log('🔍 Wallet address validation:', {
-      address: walletAddress,
-      length: walletAddress?.length,
-      startsWith0x: walletAddress?.startsWith('0x'),
-      isValid: walletAddress && walletAddress.length === 42 && walletAddress.startsWith('0x')
-    });
-    
+    console.log('🔐 Logging in with wallet signature:', walletAddress);
+
     if (!walletAddress || walletAddress.length !== 42 || !walletAddress.startsWith('0x')) {
       console.error('❌ Invalid wallet address format');
       return false;
     }
-    
-    // 사용자 프로필 조회/생성
+
+    // 1️⃣ 백엔드에서 챌린지 nonce 요청
+    console.log('🎲 Requesting challenge from backend...');
+    const challengeRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/auth/challenge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ walletAddress })
+    });
+
+    if (!challengeRes.ok) {
+      console.error('❌ Failed to get challenge');
+      return false;
+    }
+
+    const { message } = await challengeRes.json();
+    console.log('📝 Challenge message:', message);
+
+    // 2️⃣ 사용자에게 서명 요청
+    console.log('✍️ Requesting wallet signature...');
+    const signature = await signMessage(message);
+    console.log('✅ Signature received:', signature.substring(0, 20) + '...');
+
+    // 3️⃣ 서명 검증 및 JWT 토큰 발급
+    console.log('🔍 Verifying signature with backend...');
+    const verifyRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/auth/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        walletAddress,
+        signature,
+        message
+      })
+    });
+
+    if (!verifyRes.ok) {
+      console.error('❌ Signature verification failed');
+      return false;
+    }
+
+    const { token } = await verifyRes.json();
+    console.log('🎫 JWT token received');
+
+    // 4️⃣ 사용자 프로필 조회/생성
     console.log('👤 Fetching user profile...');
     const user = await getUserProfile(walletAddress);
-    console.log('👤 User profile result:', user);
-    
+
     if (!user) {
       console.error('❌ Failed to get user profile');
       return false;
     }
-    
-    // 인증 상태 업데이트
-    console.log('🔄 Updating auth state...');
+
+    // 5️⃣ 인증 상태 업데이트
     authState = {
       isLoggedIn: true,
       user,
@@ -162,30 +195,21 @@ export async function login(walletAddress: string): Promise<boolean> {
       loginTime: new Date(),
       lastActivity: new Date()
     };
-    
-    // 로컬 스토리지에 저장
-    console.log('💾 Saving to local storage...');
+
+    // 6️⃣ JWT 토큰과 인증 상태 저장
     saveAuthToStorage();
-    
-    // 로그아웃 플래그 제거 (성공적인 로그인 후)
     if (typeof window !== 'undefined') {
+      localStorage.setItem('web3-sns-jwt', token);
       localStorage.removeItem('web3-sns-logout-flag');
     }
-    
-    // 상태 변경 알림
-    console.log('📢 Notifying state change...');
+
     notifyAuthStateChange();
-    
-    console.log('✅ Login successful:', user.nickname);
+
+    console.log('✅ Login successful with wallet signature:', user.nickname);
     return true;
-    
+
   } catch (error) {
     console.error('❌ Login failed:', error);
-    console.error('❌ Error details:', {
-      message: (error as Error).message,
-      stack: (error as Error).stack,
-      name: (error as Error).name
-    });
     return false;
   }
 }
@@ -195,7 +219,7 @@ export async function login(walletAddress: string): Promise<boolean> {
  */
 export function logout(): void {
   console.log('🚪 Logging out');
-  
+
   // 인증 상태 초기화
   authState = {
     isLoggedIn: false,
@@ -204,16 +228,15 @@ export function logout(): void {
     loginTime: null,
     lastActivity: null
   };
-  
-  // 로컬 스토리지 완전 정리
+
+  // 로컬 스토리지 완전 정리 (JWT 토큰 포함)
   if (typeof window !== 'undefined') {
-    // 로그아웃 플래그 설정 (자동 복원 방지)
     localStorage.setItem('web3-sns-logout-flag', 'true');
-    
     localStorage.removeItem(AUTH_STORAGE_KEY);
     localStorage.removeItem(USER_PROFILE_KEY);
-    
-    // 추가: 모든 관련 키 제거 (logout-flag 제외)
+    localStorage.removeItem('web3-sns-jwt');
+
+    // 모든 관련 키 제거
     const keysToRemove = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
@@ -222,15 +245,12 @@ export function logout(): void {
       }
     }
     keysToRemove.forEach(key => localStorage.removeItem(key));
-    
-    console.log('🧹 Cleared all auth-related localStorage keys:', keysToRemove);
-    console.log('🚪 Set logout flag to prevent auto-restore');
+
+    console.log('🧹 Cleared all auth-related data including JWT');
   }
-  
-  // 상태 변경 알림
+
   notifyAuthStateChange();
-  
-  console.log('✅ Logout successful - all data cleared');
+  console.log('✅ Logout successful');
 }
 
 /**

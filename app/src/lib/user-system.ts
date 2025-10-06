@@ -184,6 +184,8 @@ export async function updateUserProfile(
       Object.entries(apiUpdates).filter(([_, value]) => value !== undefined)
     );
     
+    console.log('🔄 Updating profile with data:', { address, filteredUpdates });
+    
     await apiUpdateUserProfile(address, filteredUpdates);
     console.log(`✅ Profile updated for ${address}`);
     return true;

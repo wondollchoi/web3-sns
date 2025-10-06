@@ -7,21 +7,21 @@
  */
 
 import { useState, useEffect } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useAccount } from "wagmi";
 import Link from "next/link";
-import { getUserProfile, followUser, unfollowUser, getUserStats, checkFollowStatus } from "@/lib/user-system";
+import { getUserProfile, followUser, unfollowUser, checkFollowStatus } from "@/lib/user-system";
 import { getUserPosts } from "@/lib/services/postService";
 import { getUserBalance, TokenBalance } from "@/lib/services/userService";
-import BottomNavigation from "@/components/BottomNavigation";
+import WebLayout from "@/components/WebLayout";
 
 export default function ProfilePage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const { address: currentUser } = useAccount();
   const profileAddress = params.address as string;
   
   const [profile, setProfile] = useState<any>(null);
-  const [stats, setStats] = useState<any>(null);
   const [balance, setBalance] = useState<TokenBalance | null>(null);
   const [userPosts, setUserPosts] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -37,16 +37,14 @@ export default function ProfilePage() {
         
         // 병렬로 데이터 로드
         const isOwnProfile = currentUser === profileAddress;
-        const [userProfile, userStats, userBalance, postsData] = await Promise.all([
+        const [userProfile, userBalance, postsData] = await Promise.all([
           getUserProfile(profileAddress),
-          getUserStats(profileAddress),
           isOwnProfile ? getUserBalance(profileAddress).catch(() => null) : Promise.resolve(null), // 본인 프로필인 경우에만 잔액 조회
           getUserPosts(profileAddress, 1, 50).catch(() => ({ data: { posts: [] } })) // 게시물 조회 실패해도 계속 진행
         ]);
         
         console.log('📊 Profile data loaded:', { 
           userProfile, 
-          userStats,
           userBalance,
           postsData,
           profileAddress: profileAddress.toLowerCase(),
@@ -80,7 +78,6 @@ export default function ProfilePage() {
         console.log(`🎨 Owned NFTs: ${ownedNFTs.length}`, ownedNFTs.map((nft: any) => ({ tokenId: nft.tokenId, title: nft.title })));
 
         setProfile(userProfile);
-        setStats(userStats);
         setBalance(userBalance);
         setUserPosts(posts);
         
@@ -98,7 +95,7 @@ export default function ProfilePage() {
     }
     
     loadProfileData();
-  }, [profileAddress, currentUser]);
+  }, [profileAddress, currentUser, searchParams]);
 
   // 팔로우/언팔로우 처리
   const handleFollowToggle = async () => {
@@ -115,8 +112,8 @@ export default function ProfilePage() {
         if (success) {
           setIsFollowing(false);
           // 팔로워 수 업데이트
-          if (stats) {
-            setStats({ ...stats, followers: stats.followers - 1 });
+          if (profile) {
+            setProfile({ ...profile, followersCount: (profile.followersCount || 0) - 1 });
           }
         }
       } else {
@@ -124,8 +121,8 @@ export default function ProfilePage() {
         if (success) {
           setIsFollowing(true);
           // 팔로워 수 업데이트
-          if (stats) {
-            setStats({ ...stats, followers: stats.followers + 1 });
+          if (profile) {
+            setProfile({ ...profile, followersCount: (profile.followersCount || 0) + 1 });
           }
         }
       }
@@ -158,7 +155,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <WebLayout title={`${profile?.displayName || profile?.nickname || '프로필'}`}>
       {/* 프로필 헤더 */}
       <div className="bg-white border-b">
         <div className="max-w-4xl mx-auto px-4 py-8">
@@ -265,17 +262,17 @@ export default function ProfilePage() {
                   <div className="text-gray-600 text-sm">게시물</div>
                 </div>
                 <Link 
-                  href={`/profile/${profileAddress}/followers`}
+                  href={`/followers/${profileAddress}`}
                   className="text-center cursor-pointer hover:opacity-70 transition-opacity"
                 >
-                  <div className="font-bold text-lg">{stats?.followersCount || 0}</div>
+                  <div className="font-bold text-lg">{profile?.followersCount || 0}</div>
                   <div className="text-gray-600 text-sm">팔로워</div>
                 </Link>
                 <Link 
-                  href={`/profile/${profileAddress}/following`}
+                  href={`/following/${profileAddress}`}
                   className="text-center cursor-pointer hover:opacity-70 transition-opacity"
                 >
-                  <div className="font-bold text-lg">{stats?.followingCount || 0}</div>
+                  <div className="font-bold text-lg">{profile?.followingCount || 0}</div>
                   <div className="text-gray-600 text-sm">팔로잉</div>
                 </Link>
               </div>
@@ -304,14 +301,14 @@ export default function ProfilePage() {
                 </div>
               )}
 
-              {/* 추가 정보 */}
+              {/* 추가 정보
               <div className="text-sm text-gray-500 space-y-1">
                 <p>📅 {new Date(profile.joinedAt).toLocaleDateString()} 가입</p>
                 <p>📍 지갑: {profileAddress}</p>
                 {profile.reputation && (
                   <p>⭐ 평판: {profile.reputation}/100</p>
                 )}
-              </div>
+              </div> */}
             </div>
           </div>
         </div>
@@ -322,8 +319,8 @@ export default function ProfilePage() {
         <div className="max-w-4xl mx-auto px-4">
           <div className="flex justify-center">
             {[
-              { key: 'posts', label: '게시물', icon: '📝', count: userPosts.length },
-              { key: 'nfts', label: 'NFT', icon: '🎨', count: userPosts.filter(post => post.currentOwner?.toLowerCase() === profileAddress.toLowerCase()).length }
+              { key: 'posts', label: 'POST', count: userPosts.length },
+              { key: 'nfts', label: 'NFT', count: userPosts.filter(post => post.currentOwner?.toLowerCase() === profileAddress.toLowerCase()).length }
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -334,7 +331,7 @@ export default function ProfilePage() {
                     : "border-transparent text-gray-500 hover:text-gray-700"
                 }`}
               >
-                <span>{tab.icon}</span>
+                {/* <span>{tab.icon}</span> */}
                 <span>{tab.label}</span>
                 <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded-full">
                   {tab.count}
@@ -510,8 +507,6 @@ export default function ProfilePage() {
         )}
       </div>
 
-      {/* 📱 하단 네비게이션 */}
-      <BottomNavigation />
-    </div>
+    </WebLayout>
   );
 }

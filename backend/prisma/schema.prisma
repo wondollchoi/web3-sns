@@ -62,7 +62,7 @@ model Post {
   content_type        String                   @db.VarChar(20)
   ipfs_hash           String                   @db.VarChar(100)
   metadata_uri        String
-  price               Decimal?                 @db.Decimal(65, 0)
+  price               Decimal?                 @db.Decimal(65, 8)
   is_for_sale         Boolean                  @default(false)
   total_supply        Int                      @default(1)
   view_count          Int                      @default(0)

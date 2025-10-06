@@ -58,18 +58,18 @@ export function useAuth() {
     initAuth();
   }, []);
 
-  // 🔐 로그인 함수
-  const handleLogin = useCallback(async (walletAddress: string): Promise<boolean> => {
+  // 🔐 로그인 함수 (지갑 서명 요청 포함)
+  const handleLogin = useCallback(async (walletAddress: string, signMessage: (message: string) => Promise<string>): Promise<boolean> => {
     try {
       setError(null);
       setIsLoading(true);
-      
-      const success = await login(walletAddress);
-      
+
+      const success = await login(walletAddress, signMessage);
+
       if (!success) {
         setError('로그인에 실패했습니다.');
       }
-      
+
       return success;
     } catch (err) {
       console.error('❌ Login error:', err);

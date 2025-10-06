@@ -97,6 +97,86 @@ export const getUserPosts = async (address: string, page: number = 1, limit: num
 };
 
 /**
+ * ❤️ 게시물 좋아요 토글
+ */
+export const togglePostLike = async (postId: string, userAddress: string): Promise<{ liked: boolean; likeCount: number }> => {
+  try {
+    console.log(`❤️ Toggling like for post: ${postId} by user: ${userAddress}`);
+    const response = await apiClient.post<ApiResponse<{ liked: boolean; likeCount: number }>>(`/posts/${postId}/like`, {
+      userAddress
+    });
+    return response.data.data;
+  } catch (error) {
+    console.error('❌ Error toggling post like:', error);
+    throw error;
+  }
+};
+
+/**
+ * 💬 댓글 작성
+ */
+export interface CreateCommentRequest {
+  content: string;
+  userAddress: string;
+  parentId?: string;
+}
+
+export interface Comment {
+  id: string;
+  postId: string;
+  author: {
+    address: string;
+    nickname: string;
+    displayName?: string;
+    profileImage?: string;
+    isVerified: boolean;
+    isAdmin: boolean;
+  };
+  content: string;
+  parentId?: string;
+  createdAt: string;
+}
+
+export interface CommentsResponse {
+  comments: Comment[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasNext: boolean;
+    hasPrev: boolean;
+  };
+}
+
+export const createComment = async (postId: string, commentData: CreateCommentRequest): Promise<Comment> => {
+  try {
+    console.log(`💬 Creating comment for post: ${postId}`, commentData);
+    const response = await apiClient.post<ApiResponse<Comment>>(`/posts/${postId}/comments`, commentData);
+    return response.data.data;
+  } catch (error) {
+    console.error('❌ Error creating comment:', error);
+    throw error;
+  }
+};
+
+/**
+ * 💬 댓글 목록 조회
+ */
+export const getPostComments = async (postId: string, page: number = 1, limit: number = 20): Promise<CommentsResponse> => {
+  try {
+    console.log(`💬 Fetching comments for post: ${postId} (page ${page})`);
+    const response = await apiClient.get<ApiResponse<CommentsResponse>>(`/posts/${postId}/comments`, {
+      params: { page, limit }
+    });
+    return response.data.data;
+  } catch (error) {
+    console.error('❌ Error fetching comments:', error);
+    throw error;
+  }
+};
+
+/**
  * 민팅 완료 후 백엔드에 게시물 정보 저장
  */
 export const savePostAfterMinting = async (mintingData: {
@@ -203,20 +283,7 @@ export const unlikePost = async (postId: string, userAddress: string): Promise<L
 };
 
 /**
- * 댓글 작성
- */
-export const createComment = async (postId: string, commentData: CreateCommentRequest): Promise<Comment> => {
-  try {
-    const response = await apiClient.post<ApiResponse<Comment>>(`/posts/${postId}/comments`, commentData);
-    return response.data.data;
-  } catch (error) {
-    console.error('❌ Error creating comment:', error);
-    throw error;
-  }
-};
-
-/**
- * 댓글 목록 조회
+ * 댓글 목록 조회 (중복 제거됨)
  */
 export const getComments = async (postId: string, page: number = 1, limit: number = 20): Promise<CommentResponse> => {
   try {

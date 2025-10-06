@@ -87,8 +87,28 @@ app.get('/health', (req, res) => {
 });
 
 /**
+ * 🔐 Coinbase Wallet COOP 체크 엔드포인트
+ *
+ * Coinbase Wallet SDK가 Cross-Origin-Opener-Policy 헤더를 확인하기 위해
+ * /login 경로로 HEAD/GET 요청을 보냄. 404 에러 방지용 엔드포인트.
+ */
+app.head('/login', (req, res) => {
+  res.status(200).end();
+});
+
+app.get('/login', (req, res) => {
+  res.json({
+    message: 'Coinbase Wallet COOP policy check endpoint',
+    note: 'Use /api/auth endpoints for actual authentication',
+    authEndpoints: {
+      verify: 'POST /api/auth/verify'
+    }
+  });
+});
+
+/**
  * 🚏 API 라우터 연결
- * 
+ *
  * 왜 /api 경로를 사용하는가?
  * - 프론트엔드와 API 구분
  * - 버전 관리 용이성

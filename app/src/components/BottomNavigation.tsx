@@ -46,10 +46,10 @@ export default function BottomNavigation() {
       isActive: pathname === '/mint'
     },
     {
-      id: 'community',
-      label: 'Community',
-      href: '/community',
-      isActive: pathname === '/community'
+      id: 'shop',
+      label: 'shop',
+      href: '/shop',
+      isActive: pathname === '/shop'
     },
     {
       id: 'profile',

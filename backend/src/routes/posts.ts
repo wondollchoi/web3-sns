@@ -166,7 +166,8 @@ router.post('/',
           metadata_uri: metadataUri || metadataUrl || '',
           is_for_sale: isForSale,
           price: price ? Math.floor(parseFloat(price.toString()) * 1e18) : 
-                 salePriceUSDC ? Math.floor(parseFloat(salePriceUSDC.toString()) * 1e18) : null,
+                 salePriceUSDC ? Math.floor(parseFloat(salePriceUSDC.toString()) * 1e18) : 
+                 5.00000000, // 기본 가격 5 PST
           hashtags: hashtags,
           view_count: 0,
           like_count: 0,
@@ -239,6 +240,125 @@ router.post('/',
       }
       
       next(error);
+    }
+  }
+);
+
+/**
+ * 📋 전체 게시물 목록 조회
+ * 
+ * GET /api/v1/posts
+ */
+router.get('/',
+  [
+    query('page')
+      .optional()
+      .isInt({ min: 1 })
+      .withMessage('Page must be a positive integer'),
+    query('limit')
+      .optional()
+      .isInt({ min: 1, max: 100 })
+      .withMessage('Limit must be between 1 and 100'),
+    checkValidationResult
+  ],
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      console.log('🔍 GET /posts API called with query:', req.query);
+      
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = parseInt(req.query.limit as string) || 20;
+      const skip = (page - 1) * limit;
+
+      console.log(`📋 Fetching posts list - page: ${page}, limit: ${limit}, skip: ${skip}`);
+
+      // 전체 게시물 수 조회
+      const totalPosts = await prisma.post.count();
+
+      // 게시물 목록 조회 (최신순)
+      const posts = await prisma.post.findMany({
+        skip,
+        take: limit,
+        orderBy: {
+          created_at: 'desc'
+        },
+        include: {
+          creator: {
+            select: {
+              wallet_address: true,
+              nickname: true,
+              display_name: true,
+              profile_image: true,
+              is_verified: true,
+              is_admin: true
+            }
+          },
+          _count: {
+            select: {
+              likes: true,
+              comments: true
+            }
+          }
+        }
+      });
+
+      console.log(`📋 Found ${posts.length} posts out of ${totalPosts} total`);
+
+      res.json({
+        success: true,
+        data: {
+          posts: posts.map(post => ({
+            id: post.token_id.toString(),
+            tokenId: Number(post.token_id),
+            creatorAddress: post.creator_address,
+            currentOwner: post.current_owner,
+            creator: {
+              address: post.creator.wallet_address,
+              nickname: post.creator.nickname,
+              displayName: post.creator.display_name,
+              profileImage: post.creator.profile_image,
+              isVerified: post.creator.is_verified,
+              isAdmin: post.creator.is_admin
+            },
+            title: post.title,
+            content: post.description,
+            description: post.description,
+            ipfsHash: post.ipfs_hash,
+            mediaUrl: post.ipfs_hash,
+            metadataUrl: post.metadata_uri,
+            metadataUri: post.metadata_uri,
+            contentType: post.content_type,
+            hashtags: post.hashtags || [],
+            isForSale: post.is_for_sale,
+            price: post.price ? Number(post.price) : null,
+            salePriceUSDC: post.price ? Number(post.price) / 1e18 : null,
+            salePricePST: null,
+            viewCount: post.view_count,
+            likeCount: post._count.likes,
+            commentCount: post._count.comments,
+            createdAt: post.created_at,
+            updatedAt: post.updated_at
+          })),
+          pagination: {
+            page,
+            limit,
+            total: totalPosts,
+            totalPages: Math.ceil(totalPosts / limit),
+            hasNext: skip + limit < totalPosts,
+            hasPrev: page > 1
+          }
+        }
+      });
+    } catch (error) {
+      console.error('❌ Error fetching posts:', error);
+      console.error('❌ Error stack:', (error as Error).stack);
+      res.status(500).json({
+        success: false,
+        error: {
+          message: 'Internal server error while fetching posts',
+          type: 'DatabaseError',
+          details: process.env.NODE_ENV === 'development' ? (error as Error).message : undefined
+        }
+      });
     }
   }
 );
@@ -611,9 +731,10 @@ router.post('/:id/like',
         });
 
         // 좋아요 카운트 감소
-        await prisma.post.update({
+        const updatedPost = await prisma.post.update({
           where: { token_id: parseInt(id) },
-          data: { like_count: { decrement: 1 } }
+          data: { like_count: { decrement: 1 } },
+          select: { like_count: true }
         });
 
         res.json({
@@ -622,7 +743,8 @@ router.post('/:id/like',
           data: {
             postId: id,
             userAddress,
-            liked: false
+            liked: false,
+            likeCount: updatedPost.like_count
           }
         });
       } else {
@@ -635,9 +757,10 @@ router.post('/:id/like',
         });
 
         // 좋아요 카운트 증가
-        await prisma.post.update({
+        const updatedPost = await prisma.post.update({
           where: { token_id: parseInt(id) },
-          data: { like_count: { increment: 1 } }
+          data: { like_count: { increment: 1 } },
+          select: { like_count: true }
         });
 
         res.json({
@@ -646,7 +769,8 @@ router.post('/:id/like',
           data: {
             postId: id,
             userAddress,
-            liked: true
+            liked: true,
+            likeCount: updatedPost.like_count
           }
         });
       }
@@ -655,13 +779,20 @@ router.post('/:id/like',
       console.error('❌ Error toggling like:', error);
       
       if (error.code === 'P2002') {
+        // 이미 좋아요한 경우 현재 좋아요 수 조회
+        const currentPost = await prisma.post.findUnique({
+          where: { token_id: parseInt(req.params.id) },
+          select: { like_count: true }
+        });
+
         res.json({
           success: true,
           message: 'Already liked',
           data: {
             postId: req.params.id,
             userAddress: req.body.userAddress,
-            liked: true
+            liked: true,
+            likeCount: currentPost?.like_count || 0
           }
         });
         return;
@@ -745,7 +876,7 @@ router.post('/:id/comments',
         data: {
           id: comment.id,
           postId: comment.token_id.toString(),
-          user: {
+          author: {
             address: comment.user.wallet_address,
             nickname: comment.user.nickname,
             displayName: comment.user.display_name,
@@ -819,7 +950,7 @@ router.get('/:id/comments',
           comments: comments.map(comment => ({
             id: comment.id,
             postId: comment.token_id.toString(),
-            user: {
+            author: {
               address: comment.user.wallet_address,
               nickname: comment.user.nickname,
               displayName: comment.user.display_name,

@@ -5,12 +5,12 @@
  */
 
 import MintingFlow from "@/components/MintingFlow";
-import BottomNavigation from "@/components/BottomNavigation";
+import WebLayout from "@/components/WebLayout";
 
 export default function MintPage() {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 py-12">
-      <div className="container mx-auto px-4">
+    <WebLayout title="만들기">
+      <div className="bg-gradient-to-br from-blue-50 to-purple-50 py-12">
         <div className="text-center mb-8">
           <h1 className="text-4xl font-bold text-gray-900 mb-4">
             🎨 창작물 NFT 만들기
@@ -62,9 +62,6 @@ export default function MintPage() {
           </div>
         </div>
       </div>
-
-      {/* 📱 하단 네비게이션 */}
-      <BottomNavigation />
-    </div>
+    </WebLayout>
   );
 }

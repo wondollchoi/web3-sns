@@ -72,11 +72,16 @@ export default function ProfileSetupPage() {
         }
       };
       
+      console.log('📝 Sending profile updates:', updates);
+      
       const success = await updateUser(updates);
+      
+      console.log('📝 Profile update result:', success);
       
       if (success) {
         alert("프로필이 저장되었습니다! 🎉");
-        router.push(`/profile/${address}`);
+        // 캐시 무효화를 위해 timestamp 추가
+        router.push(`/profile/${address}?updated=${Date.now()}`);
       } else {
         alert("프로필 저장에 실패했습니다. 닉네임이 이미 사용 중일 수 있습니다.");
       }
