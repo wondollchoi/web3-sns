@@ -882,4 +882,197 @@ router.get('/:address/balance',
   }
 );
 
+/**
+ * 🔖 북마크 추가/조회/삭제
+ */
+
+// 북마크 목록 조회
+router.get('/:address/bookmarks',
+  [validateWalletAddress, checkValidationResult],
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { address } = req.params;
+
+      console.log(`🔖 Fetching bookmarks for: ${address}`);
+
+      const bookmarks = await prisma.bookmark.findMany({
+        where: { user_address: address.toLowerCase() },
+        include: {
+          post: {
+            include: {
+              creator: {
+                select: {
+                  wallet_address: true,
+                  nickname: true,
+                  display_name: true,
+                  profile_image: true
+                }
+              }
+            }
+          }
+        },
+        orderBy: { created_at: 'desc' }
+      });
+
+      const formattedBookmarks = bookmarks.map(bookmark => ({
+        id: bookmark.post.token_id.toString(),
+        tokenId: bookmark.post.token_id.toString(),
+        title: bookmark.post.title,
+        description: bookmark.post.description,
+        ipfsHash: bookmark.post.ipfs_hash,
+        contentType: bookmark.post.content_type,
+        creatorAddress: bookmark.post.creator_address,
+        creatorNickname: bookmark.post.creator?.nickname,
+        creatorProfileImage: bookmark.post.creator?.profile_image,
+        likesCount: bookmark.post.like_count,
+        commentsCount: bookmark.post.comment_count,
+        createdAt: bookmark.post.created_at,
+        bookmarkedAt: bookmark.created_at
+      }));
+
+      res.json({
+        success: true,
+        data: {
+          bookmarks: formattedBookmarks,
+          total: formattedBookmarks.length
+        }
+      });
+
+    } catch (error: any) {
+      console.error('❌ Error fetching bookmarks:', error);
+      next(error);
+    }
+  }
+);
+
+// 북마크 추가
+router.post('/:address/bookmarks',
+  [
+    validateWalletAddress,
+    body('postId')
+      .isString()
+      .withMessage('Post ID is required'),
+    checkValidationResult
+  ],
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { address } = req.params;
+      const { postId } = req.body;
+
+      console.log(`🔖 Adding bookmark: ${address} → post ${postId}`);
+
+      // 게시물 존재 확인
+      const post = await prisma.post.findUnique({
+        where: { token_id: BigInt(postId) }
+      });
+
+      if (!post) {
+        res.status(404).json({
+          error: {
+            message: 'Post not found',
+            type: 'NotFoundError'
+          }
+        });
+        return;
+      }
+
+      // 중복 북마크 확인
+      const existingBookmark = await prisma.bookmark.findUnique({
+        where: {
+          user_address_token_id: {
+            user_address: address.toLowerCase(),
+            token_id: BigInt(postId)
+          }
+        }
+      });
+
+      if (existingBookmark) {
+        res.status(409).json({
+          error: {
+            message: 'Bookmark already exists',
+            type: 'ConflictError'
+          }
+        });
+        return;
+      }
+
+      // 북마크 생성
+      const bookmark = await prisma.bookmark.create({
+        data: {
+          user_address: address.toLowerCase(),
+          token_id: BigInt(postId)
+        }
+      });
+
+      res.json({
+        success: true,
+        message: 'Bookmark added',
+        data: {
+          bookmarkId: bookmark.id,
+          postId,
+          userAddress: address,
+          createdAt: bookmark.created_at
+        }
+      });
+
+    } catch (error: any) {
+      console.error('❌ Error adding bookmark:', error);
+      next(error);
+    }
+  }
+);
+
+// 북마크 삭제
+router.delete('/:address/bookmarks/:postId',
+  [validateWalletAddress, checkValidationResult],
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { address, postId } = req.params;
+
+      console.log(`🔖 Removing bookmark: ${address} → post ${postId}`);
+
+      const bookmark = await prisma.bookmark.findUnique({
+        where: {
+          user_address_token_id: {
+            user_address: address.toLowerCase(),
+            token_id: BigInt(postId)
+          }
+        }
+      });
+
+      if (!bookmark) {
+        res.status(404).json({
+          error: {
+            message: 'Bookmark not found',
+            type: 'NotFoundError'
+          }
+        });
+        return;
+      }
+
+      await prisma.bookmark.delete({
+        where: {
+          user_address_token_id: {
+            user_address: address.toLowerCase(),
+            token_id: BigInt(postId)
+          }
+        }
+      });
+
+      res.json({
+        success: true,
+        message: 'Bookmark removed',
+        data: {
+          postId,
+          userAddress: address
+        }
+      });
+
+    } catch (error: any) {
+      console.error('❌ Error removing bookmark:', error);
+      next(error);
+    }
+  }
+);
+
 export default router;

@@ -1,6 +1,22 @@
 # 📚 Web3-SNS 문서 디렉토리
 
-> **프로젝트의 모든 문서를 체계적으로 정리한 중앙 허브**
+> **간결하고 실용적인 문서 구조**  
+> 필요한 정보만 빠르게 찾을 수 있도록 3개 핵심 문서로 정리
+
+**최종 업데이트:** 2025-10-07
+
+---
+
+## 🎯 빠른 시작
+
+### 처음 방문하신다면?
+
+```
+1. PROJECT_JOURNEY.md 읽기  (과거+현재+미래)
+2. 역할에 맞는 섹션으로 이동
+   - 개발자 → TECHNICAL_GUIDE.md
+   - 비즈니스 → business/BUSINESS_PLAN.md
+```
 
 ---
 
@@ -8,267 +24,229 @@
 
 ```
 docs/
-├── analysis/           # 📊 코드 분석 및 품질 보고서
-├── planning/           # 📋 프로젝트 계획 및 진행 상황
-├── business/           # 💼 비즈니스 문서
-└── technical/          # 🛠️ 기술 문서 및 설계
+├── PROJECT_JOURNEY.md        ⭐ 핵심 문서 (과거+현재+미래 통합)
+├── TECHNICAL_GUIDE.md        🛠️ 기술 가이드 (API, 스마트 컨트랙트)
+├── business/                 💼 비즈니스 문서
+│   ├── BUSINESS_PLAN.md      
+│   ├── COMPETITIVE_ANALYSIS.md
+│   ├── PATENT_SPECIFICATION.md
+│   └── ad-revenue-strategy.md
+└── archive/                  📦 상세 참고 문서 (보관용)
+    ├── DEVELOPMENT_TIMELINE.md
+    ├── CODE_ANALYSIS_REPORT.md
+    ├── IMPROVEMENT_ROADMAP.md
+    ├── FEED_ALGORITHM.md
+    └── ...
 ```
 
 ---
 
-## 🚀 빠른 네비게이션
+## 📖 핵심 문서 (필독)
 
-### 시작하기
+### 1️⃣ PROJECT_JOURNEY.md ⭐
+**프로젝트의 전체 여정**
 
-처음 프로젝트를 접하신다면:
-1. [README.md](../README.md) - 프로젝트 개요
-2. [PROJECT_STATUS.md](planning/PROJECT_STATUS.md) - 현재 진행 상황
-3. [TECHNICAL_DOCUMENTATION.md](technical/TECHNICAL_DOCUMENTATION.md) - 기술 아키텍처
+| 섹션 | 내용 | 대상 |
+|------|------|------|
+| **Part 1: 과거** | 해결한 12개 문제 타임라인 | 모든 개발자 |
+| **Part 2: 현재** | 현재 상태 (85% 완성) | 프로젝트 매니저 |
+| **Part 3: 미래** | 앞으로의 계획 (Phase 1-3) | 전체 팀 |
 
-### 개발자를 위한 문서
+**왜 읽어야 하나요?**
+- ✅ 실제 문제 해결 과정 학습
+- ✅ 현재 상태 정확히 파악
+- ✅ 다음에 할 일 명확히 이해
+- ✅ 예상 문제 미리 대응
 
-코드 작업을 시작하기 전에:
-1. [CODE_ANALYSIS_REPORT.md](analysis/CODE_ANALYSIS_REPORT.md) - 코드 품질 분석
-2. [IMPROVEMENT_ROADMAP.md](planning/IMPROVEMENT_ROADMAP.md) - 개선 계획
-3. [실제구현가이드.md](technical/실제구현가이드.md) - AI 모더레이션 구현
-
-### 비즈니스 관계자를 위한 문서
-
-사업 계획 및 전략:
-1. [BUSINESS_PLAN.md](business/BUSINESS_PLAN.md) - 사업 계획서
-2. [COMPETITIVE_ANALYSIS.md](business/COMPETITIVE_ANALYSIS.md) - 경쟁사 분석
-3. [ad-revenue-strategy.md](business/ad-revenue-strategy.md) - 수익화 전략
+**📏 길이:** ~1,500 lines  
+**⏱️ 읽는 시간:** 30분
 
 ---
 
-## 📊 Analysis (분석)
+### 2️⃣ TECHNICAL_GUIDE.md 🛠️
+**개발자를 위한 기술 문서**
 
-### [CODE_ANALYSIS_REPORT.md](analysis/CODE_ANALYSIS_REPORT.md)
-**상세 코드 품질 및 아키텍처 분석**
+| 섹션 | 내용 |
+|------|------|
+| **시스템 아키텍처** | 전체 구조 다이어그램 |
+| **스마트 컨트랙트** | Solidity 코드 설명 |
+| **Backend API** | 모든 엔드포인트 + 예시 |
+| **Frontend 구조** | 컴포넌트 + Web3 연동 |
+| **데이터베이스** | Prisma 스키마 |
+| **핵심 알고리즘** | 피드, 가격, 수익 분배 |
 
-- 📌 **목적**: 프로젝트 전체 코드베이스의 종합 분석
-- 🎯 **대상**: 개발자, 아키텍트
-- 📏 **크기**: ~700줄
+**누가 읽어야 하나요?**
+- 👨‍💻 백엔드 개발자
+- 🎨 프론트엔드 개발자
+- ⛓️ 블록체인 개발자
+- 🏗️ 시스템 아키텍트
 
-**주요 내용**:
-- Frontend/Backend/Contract 코드 품질 평가
-- 보안 취약점 분석 (Critical Issues 4개)
-- 성능 최적화 기회
-- 테스트 커버리지 현황
-- 기술 부채 목록
-
-**종합 평가**: 6.3/10 (개선 필요)
-
----
-
-## 📋 Planning (계획 및 현황)
-
-### [PROJECT_STATUS.md](planning/PROJECT_STATUS.md)
-**프로젝트 종합 현황 보고서**
-
-- 📌 **목적**: 프로젝트 전체 진행 상황 및 구조 파악
-- 🎯 **대상**: 모든 팀원
-- 📏 **크기**: ~700줄
-
-**주요 내용**:
-- 상세 폴더 구조 (3-tier 아키텍처)
-- 완료된 작업 체크리스트
-- 진행 중 작업 우선순위
-- 4주 워크플로우 계획
-- 즉시 실행 가능한 명령어
-
-**현재 상태**: MVP 80% 완성
+**📏 길이:** ~800 lines  
+**⏱️ 읽는 시간:** 45분
 
 ---
 
-### [IMPROVEMENT_ROADMAP.md](planning/IMPROVEMENT_ROADMAP.md)
-**8주 개선 로드맵**
+### 3️⃣ business/BUSINESS_PLAN.md 💼
+**비즈니스 모델 및 전략**
 
-- 📌 **목적**: 단계별 개선 계획 및 실행 가이드
-- 🎯 **대상**: 개발자, 프로젝트 매니저
-- 📏 **크기**: ~800줄
+| 섹션 | 내용 |
+|------|------|
+| **수익 모델** | 90-5-5 분배 구조 |
+| **시장 분석** | TAM, SAM, SOM |
+| **경쟁 전략** | 차별화 포인트 |
+| **성장 전략** | 단계별 실행 계획 |
 
-**Phase 구성**:
-
-#### Phase 1 (Week 1-2): 보안 & 안정성 🔴
-- 지갑 서명 인증 시스템
-- Rate Limiting 활성화
-- AI 모더레이션 실제 통합
-- Production 배포
-
-#### Phase 2 (Week 3-4): 품질 & 성능 🟡
-- 테스트 커버리지 40%
-- 번들 크기 최적화
-- DB 쿼리 최적화
-- API 문서화
-
-#### Phase 3 (Week 5-8): 기능 고도화 🟢
-- 개인화 추천 알고리즘
-- 프로필 고도화
-- L2 네트워크 검토
-
-**예상 총 작업 시간**: 260시간
+**관련 문서:**
+- COMPETITIVE_ANALYSIS.md - 경쟁사 분석
+- PATENT_SPECIFICATION.md - 특허 명세
+- ad-revenue-strategy.md - 광고 수익 전략
 
 ---
 
-## 💼 Business (비즈니스)
+## 👥 역할별 추천 문서
 
-### [BUSINESS_PLAN.md](business/BUSINESS_PLAN.md)
-**사업 계획서**
-
-- 시장 분석
-- 비즈니스 모델
-- 수익 구조 (90-5-5 분배)
-- 성장 전략
-
----
-
-### [COMPETITIVE_ANALYSIS.md](business/COMPETITIVE_ANALYSIS.md)
-**경쟁사 분석**
-
-- 시장 현황
-- 주요 경쟁자
-- 차별화 전략
-- 시장 기회
-
----
-
-### [PATENT_SPECIFICATION.md](business/PATENT_SPECIFICATION.md)
-**특허 명세서**
-
-- 기술 특허 명세
-- 핵심 혁신 요소
-- 법적 보호 범위
-
----
-
-### [ad-revenue-strategy.md](business/ad-revenue-strategy.md)
-**광고 수익 전략**
-
-- 광고 수익 모델
-- 분배 메커니즘
-- 수익 최적화 전략
-
----
-
-## 🛠️ Technical (기술)
-
-### [TECHNICAL_DOCUMENTATION.md](technical/TECHNICAL_DOCUMENTATION.md)
-**기술 문서**
-
-- 시스템 아키텍처
-- 기술 스택
-- API 설계
-- 데이터베이스 스키마
-
----
-
-### [FEED_ALGORITHM.md](technical/FEED_ALGORITHM.md)
-**피드 알고리즘 설계**
-
-- 추천 알고리즘 로직
-- 트렌딩 계산 방식
-- 개인화 전략
-- 성능 최적화
-
----
-
-### [PST_TOKEN_ECONOMICS.md](technical/PST_TOKEN_ECONOMICS.md)
-**PST 토큰 경제학**
-
-- 토큰 이코노미 설계
-- 90-5-5 분배 모델
-- 인센티브 구조
-- 토큰 유틸리티
-
----
-
-### [ALGORITHM_DESIGN.md](technical/ALGORITHM_DESIGN.md)
-**알고리즘 설계**
-
-- 핵심 알고리즘 구현
-- 최적화 전략
-- 복잡도 분석
-
----
-
-### [system-flow-diagram.md](technical/system-flow-diagram.md)
-**시스템 플로우 다이어그램**
-
-- 시스템 흐름도
-- 사용자 플로우
-- 데이터 플로우
-- 트랜잭션 플로우
-
----
-
-### [실제구현가이드.md](technical/실제구현가이드.md)
-**AI 모더레이션 실제 구현 가이드**
-
-- OpenAI API 통합
-- Google Vision API 설정
-- 비용 최적화 전략
-- Production 보안 설정
-- 단계별 구현 가이드
-
----
-
-## 🔍 문서 사용 가이드
-
-### 역할별 추천 문서
-
-#### 👨‍💻 개발자
+### 👨‍💻 개발자
 ```
-1. README.md
-2. PROJECT_STATUS.md
-3. CODE_ANALYSIS_REPORT.md
-4. IMPROVEMENT_ROADMAP.md
-5. TECHNICAL_DOCUMENTATION.md
-6. 실제구현가이드.md
+필수:
+1. PROJECT_JOURNEY.md (전체)
+2. TECHNICAL_GUIDE.md (전체)
+
+참고:
+- archive/FEED_ALGORITHM.md (추천 알고리즘 상세)
+- archive/실제구현가이드.md (AI 모더레이션)
 ```
 
-#### 🏗️ 아키텍트
+### 📊 프로젝트 매니저
 ```
-1. CODE_ANALYSIS_REPORT.md
-2. TECHNICAL_DOCUMENTATION.md
-3. ALGORITHM_DESIGN.md
-4. system-flow-diagram.md
+필수:
+1. PROJECT_JOURNEY.md (Part 2, 3)
+2. TECHNICAL_GUIDE.md (시스템 아키텍처)
+
+참고:
+- archive/CODE_ANALYSIS_REPORT.md (코드 품질)
+- archive/IMPROVEMENT_ROADMAP.md (상세 로드맵)
 ```
 
-#### 💼 비즈니스 관계자
+### 💼 비즈니스 관계자
 ```
-1. README.md
-2. BUSINESS_PLAN.md
-3. COMPETITIVE_ANALYSIS.md
-4. ad-revenue-strategy.md
+필수:
+1. PROJECT_JOURNEY.md (Part 2, 3)
+2. business/BUSINESS_PLAN.md
+3. business/COMPETITIVE_ANALYSIS.md
+
+참고:
+- business/PATENT_SPECIFICATION.md
+- business/ad-revenue-strategy.md
 ```
 
-#### 📊 프로젝트 매니저
+### 🏗️ 시스템 아키텍트
 ```
-1. PROJECT_STATUS.md
-2. IMPROVEMENT_ROADMAP.md
-3. CODE_ANALYSIS_REPORT.md
+필수:
+1. TECHNICAL_GUIDE.md (전체)
+2. PROJECT_JOURNEY.md (Part 1 - 문제 해결 패턴)
+
+참고:
+- archive/ALGORITHM_DESIGN.md
+- archive/system-flow-diagram.md
 ```
 
 ---
 
-## 📝 문서 업데이트 이력
+## 📦 Archive 폴더
 
-| 날짜 | 문서 | 변경 내용 |
-|------|------|----------|
-| 2025-10-05 | 전체 | 문서 구조 재정비 및 정리 |
-| 2025-10-05 | CODE_ANALYSIS_REPORT.md | 최초 작성 |
-| 2025-10-05 | IMPROVEMENT_ROADMAP.md | 최초 작성 |
-| 2025-10-05 | PROJECT_STATUS.md | 최초 작성 |
+**상세 참고 문서 보관소**
+
+더 깊이 있는 정보가 필요할 때만 참고하세요:
+
+| 문서 | 설명 |
+|------|------|
+| DEVELOPMENT_TIMELINE.md | 개발 타임라인 (구버전) |
+| CODE_ANALYSIS_REPORT.md | 코드 품질 분석 (700 lines) |
+| IMPROVEMENT_ROADMAP.md | 8주 개선 로드맵 (800 lines) |
+| FEED_ALGORITHM.md | 피드 알고리즘 상세 설계 |
+| PST_TOKEN_ECONOMICS.md | PST 토큰 이코노미 상세 |
+| ALGORITHM_DESIGN.md | 알고리즘 설계 문서 |
+| 실제구현가이드.md | AI 모더레이션 구현 가이드 |
+
+**언제 읽나요?**
+- 특정 기능 상세 설계 필요
+- 알고리즘 심화 이해
+- 과거 의사결정 맥락 파악
+
+---
+
+## 🔍 문서 검색 가이드
+
+### 문제 해결이 필요하다면?
+→ **PROJECT_JOURNEY.md - Part 1**  
+실제 발생한 문제와 해결 과정 12개 수록
+
+### API 스펙이 필요하다면?
+→ **TECHNICAL_GUIDE.md - Backend API 섹션**  
+모든 엔드포인트 + 요청/응답 예시
+
+### 스마트 컨트랙트 이해가 필요하다면?
+→ **TECHNICAL_GUIDE.md - 스마트 컨트랙트 섹션**  
+주요 함수 설명 + Solidity 코드
+
+### 비즈니스 모델을 설명해야 한다면?
+→ **business/BUSINESS_PLAN.md**  
+수익 구조, 시장 분석, 성장 전략
+
+---
+
+## 💡 문서 작성 철학
+
+### 우리의 원칙
+1. **간결함**: 핵심만 남기고 중복 제거
+2. **실용성**: 실제로 사용되는 문서만 유지
+3. **최신성**: 정기적 업데이트 (월 1회)
+4. **접근성**: 3번의 클릭 내에 정보 접근
+
+### 문서 관리
+- **핵심 문서 (3개)**: 매주 업데이트
+- **비즈니스 문서**: 분기별 검토
+- **Archive**: 연 1회 정리
+
+---
+
+## 📝 변경 이력
+
+| 날짜 | 변경 내용 | 비고 |
+|------|----------|------|
+| 2025-10-07 | 📦 대규모 정리 | 핵심 3개 문서로 통합 |
+| | ✅ PROJECT_JOURNEY.md 생성 | 과거+현재+미래 통합 |
+| | ✅ TECHNICAL_GUIDE.md 생성 | 기술 문서 통합 |
+| | 🗂️ Archive 폴더 생성 | 13개 문서 보관 |
+| 2025-10-05 | 📚 초기 문서화 | 20+ 문서 생성 |
 
 ---
 
 ## 🆘 도움이 필요하신가요?
 
-- 📧 **이메일**: cws990828@gmail.com
-- 📚 **GitHub**: [Repository Link]
-- 💬 **이슈**: GitHub Issues 섹션 활용
+### 📧 연락처
+- **개발자**: 최원석
+- **이메일**: cws990828@gmail.com
+- **GitHub**: [Repository Link]
+
+### 💬 이슈 리포팅
+- GitHub Issues 활용
+- 문서 오류/개선 제안 환영
 
 ---
 
-**Last Updated**: 2025년 10월 5일
+## 🎯 다음 업데이트 계획
+
+### Phase 1 완료 후 (2주 뒤)
+- [ ] AI 모더레이션 실제 구현 추가
+- [ ] Production 배포 가이드 추가
+- [ ] 성능 최적화 팁 추가
+
+### Phase 2 완료 후 (4주 뒤)
+- [ ] 테스트 가이드 추가
+- [ ] API 문서 Swagger로 전환
+- [ ] 트러블슈팅 가이드 확장
+
+---
+
+**간결함이 힘입니다. 필요한 정보를 빠르게!** 🚀

@@ -1,0 +1,94 @@
+/**
+ * Bookmark Button Component
+ * 북마크 기능
+ */
+
+'use client';
+
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { useAccount } from 'wagmi';
+
+interface BookmarkButtonProps {
+  postId: string;
+  initialIsBookmarked?: boolean;
+}
+
+export function BookmarkButton({ postId, initialIsBookmarked = false }: BookmarkButtonProps) {
+  const { address, isConnected } = useAccount();
+  const [isBookmarked, setIsBookmarked] = useState(initialIsBookmarked);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handleBookmark = async () => {
+    if (isLoading) return;
+
+    if (!isConnected || !address) {
+      toast.error('지갑을 연결해주세요');
+      return;
+    }
+
+    // 낙관적 업데이트
+    const previousIsBookmarked = isBookmarked;
+    setIsBookmarked(!isBookmarked);
+    setIsLoading(true);
+
+    try {
+      const endpoint = previousIsBookmarked
+        ? `/api/v1/users/${address}/bookmarks/${postId}`
+        : `/api/v1/users/${address}/bookmarks`;
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}${endpoint}`,
+        {
+          method: previousIsBookmarked ? 'DELETE' : 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${localStorage.getItem('web3-sns-jwt')}`,
+          },
+          body: previousIsBookmarked ? undefined : JSON.stringify({ postId: postId.toString() }),
+        }
+      );
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        console.error('❌ Bookmark API error:', errorData);
+        throw new Error(errorData.error?.message || 'Failed to update bookmark');
+      }
+
+      toast.success(previousIsBookmarked ? '북마크에서 제거되었습니다' : '북마크에 추가되었습니다');
+    } catch (error: any) {
+      console.error('❌ Bookmark error:', error);
+
+      // 에러 발생 시 롤백
+      setIsBookmarked(previousIsBookmarked);
+      toast.error(error.message || '북마크 처리에 실패했습니다');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <button
+      onClick={handleBookmark}
+      disabled={isLoading}
+      className="p-2 rounded-full hover:bg-gray-100 transition-all disabled:opacity-50"
+      aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'}
+    >
+      {/* Bookmark Icon */}
+      <svg
+        className={`w-6 h-6 transition-all ${
+          isBookmarked ? 'fill-blue-600 text-blue-600' : 'fill-none text-gray-600'
+        }`}
+        stroke="currentColor"
+        strokeWidth="2"
+        viewBox="0 0 24 24"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z"
+        />
+      </svg>
+    </button>
+  );
+}

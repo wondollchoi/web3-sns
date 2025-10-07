@@ -7,10 +7,10 @@ import { ModernPostCard, Post } from './ModernPostCard';
 interface ModernPostFeedProps {
   initialPosts: Post[];
   onLoadMore?: () => Promise<Post[]>;
-  onLike: (id: string) => void;
-  onComment: (id: string) => void;
-  onShare: (id: string) => void;
-  onPurchase: (id: string) => void;
+  onLike?: (id: string) => void;
+  onComment?: (id: string) => void;
+  onShare?: (id: string) => void;
+  onPurchase?: (id: string) => void;
 }
 
 export function ModernPostFeed({
@@ -85,7 +85,7 @@ export function ModernPostFeed({
       {/* Scrollable Feed Container */}
       <motion.div
         ref={containerRef}
-        className="w-full h-screen overflow-y-scroll snap-y snap-mandatory scrollbar-hide"
+        className="w-full h-full overflow-y-scroll snap-y snap-mandatory scrollbar-hide"
         onScroll={handleScroll}
         style={{
           scrollbarWidth: 'none',
@@ -101,7 +101,7 @@ export function ModernPostFeed({
         {/* Post Cards */}
         {posts.map((post, index) => (
           <motion.div
-            key={post.id}
+            key={`${post.id}-${index}`}
             drag="y"
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={0.2}
@@ -110,9 +110,6 @@ export function ModernPostFeed({
             <ModernPostCard
               post={post}
               isActive={index === currentIndex}
-              onLike={onLike}
-              onComment={onComment}
-              onShare={onShare}
               onPurchase={onPurchase}
             />
           </motion.div>

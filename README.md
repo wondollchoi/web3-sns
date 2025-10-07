@@ -153,28 +153,29 @@ web3-sns/
 
 ## 📚 문서
 
-### 핵심 문서
+### 📖 필수 문서 (3개만!)
 
-#### 📋 Planning & Status
-- **[프로젝트 현황](docs/planning/PROJECT_STATUS.md)** - 전체 진행 상황 및 폴더 구조
-- **[개선 로드맵](docs/planning/IMPROVEMENT_ROADMAP.md)** - 8주 개선 계획 (Phase 1-3)
+#### 1. **[프로젝트 여정](docs/PROJECT_JOURNEY.md)** ⭐
+> **과거 → 현재 → 미래의 모든 것**
+- 지금까지 해결한 12개 문제 (타임라인)
+- 현재 프로젝트 상태 (85% 완성)
+- 앞으로의 계획 (Phase 1-3 로드맵)
 
-#### 🔍 Analysis
-- **[코드 분석 보고서](docs/analysis/CODE_ANALYSIS_REPORT.md)** - 코드 품질 및 아키텍처 심층 분석
+#### 2. **[기술 가이드](docs/TECHNICAL_GUIDE.md)** 🛠️
+> **개발자를 위한 핵심 문서**
+- 시스템 아키텍처
+- API 문서
+- 스마트 컨트랙트
+- 핵심 알고리즘
 
-#### 💼 Business
-- **[사업 계획서](docs/business/BUSINESS_PLAN.md)** - 비즈니스 모델 및 수익 구조
-- **[경쟁사 분석](docs/business/COMPETITIVE_ANALYSIS.md)** - 시장 분석 및 차별화 전략
-- **[특허 명세서](docs/business/PATENT_SPECIFICATION.md)** - 기술 특허 명세
-- **[광고 수익 전략](docs/business/ad-revenue-strategy.md)** - 수익화 모델
+#### 3. **[비즈니스 플랜](docs/business/BUSINESS_PLAN.md)** 💼
+> **비즈니스 모델 및 전략**
+- 수익 모델 (90-5-5 분배)
+- 시장 분석
+- 경쟁 전략
 
-#### 🛠️ Technical
-- **[기술 문서](docs/technical/TECHNICAL_DOCUMENTATION.md)** - 시스템 아키텍처
-- **[피드 알고리즘](docs/technical/FEED_ALGORITHM.md)** - 추천 알고리즘 설계
-- **[PST 토큰 경제](docs/technical/PST_TOKEN_ECONOMICS.md)** - 토큰 이코노미
-- **[알고리즘 설계](docs/technical/ALGORITHM_DESIGN.md)** - 핵심 알고리즘
-- **[시스템 플로우](docs/technical/system-flow-diagram.md)** - 시스템 다이어그램
-- **[실제 구현 가이드](docs/technical/실제구현가이드.md)** - AI 모더레이션 구현
+### 📦 상세 문서 (참고용)
+더 자세한 내용은 [docs/archive/](docs/archive/) 폴더 참조
 
 ---
 

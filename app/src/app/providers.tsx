@@ -17,10 +17,12 @@
 
 import { WagmiProvider } from "wagmi";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { ConnectKitProvider } from "connectkit";
 import { createWagmiConfig } from "@/lib/wagmi"; // 중앙화된 wagmi 설정 사용
 import { useEffect, useState } from "react";
 import type { Config } from "wagmi";
+import { ToastProvider } from "@/components/ui/toast";
 
 // 브라우저 환경에서만 실행
 if (typeof window !== 'undefined') {
@@ -120,7 +122,9 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     <WagmiProvider config={wagmiConfig}>
       <QueryClientProvider client={queryClient}>
         <ConditionalConnectKit>
+          <ToastProvider />
           {children}
+          <ReactQueryDevtools initialIsOpen={false} />
         </ConditionalConnectKit>
       </QueryClientProvider>
     </WagmiProvider>

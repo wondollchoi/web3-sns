@@ -43,7 +43,7 @@ app.use(cors({
   origin: true, // 모든 origin 허용 (개발 환경)
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-user-address', 'Accept'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-user-address', 'Accept', 'idempotency-key'],
   exposedHeaders: ['Content-Length', 'X-Foo', 'X-Bar']
 }));
 

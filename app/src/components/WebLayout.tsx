@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useAccount, useDisconnect } from 'wagmi';
 import { useAuth } from '@/hooks/useAuth';
@@ -13,6 +14,22 @@ export default function WebLayout({ children, title = "홈" }: WebLayoutProps) {
   const { address, isConnected } = useAccount();
   const { disconnect } = useDisconnect();
   const { user: userProfile, isLoggedIn, logout } = useAuth();
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+
+  // 외부 클릭 시 드롭다운 닫기
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
+        setShowMoreMenu(false);
+      }
+    }
+
+    if (showMoreMenu) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showMoreMenu]);
 
   return (
     <div className="min-h-screen bg-white">
@@ -80,11 +97,37 @@ export default function WebLayout({ children, title = "홈" }: WebLayoutProps) {
           </nav>
 
           {/* 하단 더보기 */}
-          <div className="p-4 border-t border-gray-200">
-            <button className="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors w-full">
+          <div ref={moreMenuRef} className="p-4 border-t border-gray-200 relative">
+            <button 
+              onClick={() => setShowMoreMenu(!showMoreMenu)}
+              className="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors w-full"
+            >
               <span className="text-xl">☰</span>
               <span className="font-medium text-black">더보기</span>
             </button>
+
+            {/* 더보기 드롭다운 메뉴 */}
+            {showMoreMenu && (
+              <div className="absolute bottom-full left-4 right-4 mb-2 bg-white rounded-lg shadow-lg border border-gray-200 py-2">
+                <Link
+                  href="/bookmarks"
+                  onClick={() => setShowMoreMenu(false)}
+                  className="flex items-center space-x-3 px-4 py-2 hover:bg-gray-100 transition-colors"
+                >
+                  <span className="text-lg">🔖</span>
+                  <span className="font-medium text-black">저장됨</span>
+                </Link>
+                
+                <Link
+                  href="/settings"
+                  onClick={() => setShowMoreMenu(false)}
+                  className="flex items-center space-x-3 px-4 py-2 hover:bg-gray-100 transition-colors"
+                >
+                  <span className="text-lg">⚙️</span>
+                  <span className="font-medium text-black">설정</span>
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       </div>

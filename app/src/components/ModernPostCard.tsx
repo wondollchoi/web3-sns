@@ -1,11 +1,16 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAccount } from 'wagmi';
 import { motion } from 'framer-motion';
-import { Heart, MessageCircle, Share2, ShoppingCart, Play, Pause, Volume2, VolumeX } from 'lucide-react';
+import { MessageCircle, ShoppingCart, Play, Pause, Volume2, VolumeX, Bookmark } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
+import { LikeButton } from '@/components/LikeButton';
+import { ShareButton } from '@/components/ShareButton';
+import { toast } from 'sonner';
 
 export interface Post {
   id: string;
@@ -24,27 +29,27 @@ export interface Post {
   shares: number;
   pstPrice?: string;
   isLiked?: boolean;
+  isBookmarked?: boolean;
+  title?: string;
 }
 
 interface ModernPostCardProps {
   post: Post;
   isActive?: boolean;
-  onLike: (id: string) => void;
-  onComment: (id: string) => void;
-  onShare: (id: string) => void;
-  onPurchase: (id: string) => void;
+  onPurchase?: (id: string) => void;
 }
 
 export function ModernPostCard({
   post,
   isActive = true,
-  onLike,
-  onComment,
-  onShare,
   onPurchase,
 }: ModernPostCardProps) {
+  const router = useRouter();
+  const { address, isConnected } = useAccount();
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
+  const [likes, setLikes] = useState(post.likes);
+  const [isBookmarked, setIsBookmarked] = useState(post.isBookmarked || false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -178,29 +183,21 @@ export function ModernPostCard({
           {/* Right Action Buttons */}
           <div className="flex flex-col gap-4 items-center">
             {/* Like Button */}
-            <motion.div
-              whileTap={{ scale: 0.9 }}
-              className="flex flex-col items-center gap-1"
-            >
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-14 w-14 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-sm"
-                onClick={() => onLike(post.id)}
-                aria-label={post.isLiked ? 'Unlike post' : 'Like post'}
-              >
-                <Heart
-                  className={`h-7 w-7 ${
-                    post.isLiked ? 'fill-red-500 text-red-500' : 'text-white'
-                  }`}
+            <div className="flex flex-col items-center gap-1">
+              <div className="h-14 w-14 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                <LikeButton
+                  postId={post.id}
+                  initialLikes={likes}
+                  initialIsLiked={post.isLiked || false}
+                  onLikeChange={(liked, newCount) => setLikes(newCount)}
                 />
-              </Button>
+              </div>
               <span className="text-white text-xs font-medium">
-                {formatNumber(post.likes)}
+                {formatNumber(likes)}
               </span>
-            </motion.div>
+            </div>
 
-            {/* Comment Button */}
+            {/* Comment Button - Navigate to Post Detail */}
             <motion.div
               whileTap={{ scale: 0.9 }}
               className="flex flex-col items-center gap-1"
@@ -209,7 +206,7 @@ export function ModernPostCard({
                 size="icon"
                 variant="ghost"
                 className="h-14 w-14 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-sm"
-                onClick={() => onComment(post.id)}
+                onClick={() => router.push(`/post/${post.id}`)}
                 aria-label="View comments"
               >
                 <MessageCircle className="h-7 w-7 text-white" />
@@ -219,7 +216,7 @@ export function ModernPostCard({
               </span>
             </motion.div>
 
-            {/* Share Button */}
+            {/* Bookmark Button */}
             <motion.div
               whileTap={{ scale: 0.9 }}
               className="flex flex-col items-center gap-1"
@@ -228,18 +225,77 @@ export function ModernPostCard({
                 size="icon"
                 variant="ghost"
                 className="h-14 w-14 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-sm"
-                onClick={() => onShare(post.id)}
-                aria-label="Share post"
+                onClick={async () => {
+                  if (!isConnected || !address) {
+                    toast.error('지갑을 연결해주세요');
+                    return;
+                  }
+
+                  const previousState = isBookmarked;
+                  setIsBookmarked(!isBookmarked);
+
+                  try {
+                    const endpoint = previousState
+                      ? `/api/v1/users/${address}/bookmarks/${post.id}`
+                      : `/api/v1/users/${address}/bookmarks`;
+
+                    const response = await fetch(
+                      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}${endpoint}`,
+                      {
+                        method: previousState ? 'DELETE' : 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${localStorage.getItem('web3-sns-jwt')}`,
+                        },
+                        body: previousState ? undefined : JSON.stringify({ postId: post.id }),
+                      }
+                    );
+
+                    // 409 Conflict는 이미 북마크가 존재한다는 의미 -> 성공으로 처리
+                    if (response.status === 409 && !previousState) {
+                      setIsBookmarked(true);
+                      toast.success('북마크에 추가되었습니다');
+                      return;
+                    }
+
+                    // 404는 북마크가 없다는 의미 -> 제거 시 무시
+                    if (response.status === 404 && previousState) {
+                      setIsBookmarked(false);
+                      toast.success('북마크에서 제거되었습니다');
+                      return;
+                    }
+
+                    if (!response.ok) {
+                      const errorData = await response.json().catch(() => ({}));
+                      throw new Error(errorData.error?.message || 'Failed to update bookmark');
+                    }
+
+                    toast.success(previousState ? '북마크에서 제거되었습니다' : '북마크에 추가되었습니다');
+                  } catch (error: any) {
+                    console.error('Bookmark failed:', error);
+                    setIsBookmarked(previousState);
+                    toast.error(error.message || '북마크 처리에 실패했습니다');
+                  }
+                }}
+                aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'}
               >
-                <Share2 className="h-7 w-7 text-white" />
+                <Bookmark
+                  className={`h-7 w-7 ${
+                    isBookmarked ? 'fill-blue-500 text-blue-500' : 'text-white'
+                  }`}
+                />
               </Button>
-              <span className="text-white text-xs font-medium">
-                {formatNumber(post.shares)}
-              </span>
             </motion.div>
 
+            {/* Share Button */}
+            <div className="flex flex-col items-center gap-1">
+              <div className="h-14 w-14 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                <ShareButton postId={post.id} title={post.title || post.caption} />
+              </div>
+            </div>
+
             {/* Purchase Button (if NFT) */}
-            {post.pstPrice && (
+            {post.pstPrice && onPurchase && (
               <motion.div whileTap={{ scale: 0.9 }}>
                 <Button
                   size="icon"

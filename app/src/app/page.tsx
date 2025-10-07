@@ -1,40 +1,48 @@
 "use client";
 
 /**
- * 🏠 메인 홈페이지 - Step 4 통합 완료!
+ * 🏠 메인 홈페이지 - 릴스 스타일 with 사이드바
  * 
- * PostCard 컴포넌트로 완전한 거래 플로우 제공:
- * - 승인 (USDC/PST/NFT)
- * - 판매 설정 (소유자)
- * - 구매 (PST/혼합 결제)
+ * WebLayout + ModernPostFeed 조합:
+ * - 왼쪽: 네비게이션 사이드바
+ * - 중앙: 릴스 스타일 피드
+ * - 세로 스크롤 + 자동 비디오 재생
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useAccount, useDisconnect } from "wagmi";
-import { getUserProfile } from "@/lib/user-system";
+import { useAccount } from "wagmi";
 import { useAuth } from "@/hooks/useAuth";
 import { getLatestFeedPosts, getPopularFeedPosts } from "@/lib/services/feedService";
-import BottomNavigation from "@/components/BottomNavigation";
-
+import { ModernPostFeed } from "@/components/ModernPostFeed";
+import { adaptBackendPostsToModernPosts } from "@/lib/adapters/postAdapter";
+import { Post as ModernPost } from "@/components/ModernPostCard";
+import WebLayout from "@/components/WebLayout";
 
 export default function Home() {
+  const router = useRouter();
   const { address, isConnected } = useAccount();
-  const { disconnect } = useDisconnect();
-  const { user: userProfile, isLoggedIn, logout } = useAuth();
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [posts, setPosts] = useState<any[]>([]);
+  const { user: userProfile, isLoggedIn } = useAuth();
+  const [modernPosts, setModernPosts] = useState<ModernPost[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
 
-  // 관리자 상태 확인
+  // 외부 클릭 시 더보기 메뉴 닫기
   useEffect(() => {
-    if (userProfile) {
-      setIsAdmin(userProfile.isAdmin || false);
-    } else {
-      setIsAdmin(false);
+    function handleClickOutside(event: MouseEvent) {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
+        setShowMoreMenu(false);
+      }
     }
-  }, [userProfile]);
+
+    if (showMoreMenu) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showMoreMenu]);
 
   // 게시물 데이터 로드
   const loadPosts = async () => {
@@ -42,22 +50,30 @@ export default function Home() {
       setIsLoading(true);
       setError(null);
       
-      // 최신 게시물과 인기 게시물을 가져와서 합치기 (공개 피드)
+      // 최신 게시물과 인기 게시물을 가져와서 합치기
       const [latestPosts, popularPosts] = await Promise.all([
         getLatestFeedPosts(10),
         getPopularFeedPosts(10)
       ]);
       
-      // 중복 제거하고 합치기
+      // 중복 제거하고 합치기 (tokenId와 id 둘 다 체크)
       const allPosts = [...latestPosts, ...popularPosts];
-      const uniquePosts = allPosts.filter((post, index, self) => 
-        index === self.findIndex(p => p.tokenId === post.tokenId)
-      );
+      const uniquePosts = allPosts.filter((post, index, self) => {
+        const currentId = post.tokenId || post.id;
+        return index === self.findIndex(p => {
+          const compareId = p.tokenId || p.id;
+          return compareId === currentId;
+        });
+      });
       
       // 최신순으로 정렬
       uniquePosts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       
-      setPosts(uniquePosts);
+      console.log('📊 Loaded posts:', uniquePosts.length, 'unique posts');
+      
+      // ModernPost 형식으로 변환
+      const converted = adaptBackendPostsToModernPosts(uniquePosts as any);
+      setModernPosts(converted);
     } catch (err) {
       console.error('❌ Error loading posts:', err);
       setError('게시물을 불러오는 중 오류가 발생했습니다.');
@@ -70,234 +86,169 @@ export default function Home() {
     loadPosts();
   }, []);
 
-  // 게시물 생성 후 새로고침
-  const handlePostCreated = () => {
-    loadPosts();
+  // 더 많은 게시물 로드
+  const handleLoadMore = async (): Promise<ModernPost[]> => {
+    try {
+      const morePosts = await getLatestFeedPosts(10);
+      const converted = adaptBackendPostsToModernPosts(morePosts as any);
+      return converted;
+    } catch (error) {
+      console.error('❌ Error loading more posts:', error);
+      return [];
+    }
   };
 
-  return (
-    <main className="p-6 space-y-6">
-      {/* 🏠 헤더 - 간단한 디자인 */}
-      <div className="flex justify-between items-center mb-8 bg-white rounded-lg shadow-sm p-4">
-        {/* 왼쪽: 로고 */}
-        <Link href="/" className="text-2xl font-bold text-gray-900 hover:text-blue-600 transition-colors">
-          Web3 SNS
-        </Link>
-        
-        {/* 오른쪽: 사용자 메뉴 */}
-        <div className="flex items-center space-x-4">
-          {isLoggedIn && userProfile ? (
-            <div className="flex items-center space-x-3">
-              {/* 관리자 메뉴 */}
-              {isAdmin && (
-                <Link
-                  href="/admin"
-                  className="px-3 py-1 bg-red-600 text-white rounded-md hover:bg-red-700 text-sm"
-                >
-                  👑 관리자
-                </Link>
-              )}
-              
-              {/* 프로필 링크 */}
-              <Link
-                href={`/profile/${address}`}
-                className="flex items-center space-x-2 px-3 py-2 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors"
-              >
-                <div className="w-8 h-8 bg-gray-300 rounded-full flex items-center justify-center text-sm">
-                  {userProfile.profileImage ? (
-                    <img 
-                      src={`https://ipfs.io/ipfs/${userProfile.profileImage}`}
-                      alt={userProfile.nickname}
-                      className="w-8 h-8 rounded-full object-cover"
-                    />
-                  ) : (
-                    "👤"
-                  )}
-                </div>
-                <span className="text-sm font-medium">{userProfile.displayName || userProfile.nickname}</span>
-              </Link>
-              
-              {/* 로그아웃 버튼 */}
-              <button
-                onClick={() => {
-                  logout();
-                  disconnect();
-                }}
-                className="px-3 py-2 bg-red-100 text-red-600 rounded-md hover:bg-red-200 text-sm font-medium transition-colors"
-              >
-                로그아웃
-              </button>
-            </div>
-          ) : (
-            /* 로그인/회원가입 버튼 */
-            <Link
-              href="/auth"
-              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm font-medium transition-colors"
-            >
-              로그인/회원가입
-            </Link>
-          )}
-        </div>
-      </div>
+  // NFT 구매 핸들러
+  const handlePurchase = (postId: string) => {
+    router.push(`/post/${postId}`);
+  };
 
-      {/* 📰 메인 피드 - 무한 스크롤 */}
-      <div className="space-y-4">
-        <h2 className="text-xl font-semibold text-gray-900 mb-4">📰 최신 게시물</h2>
-        
-        {/* 로딩 상태 */}
-        {isLoading && (
-          <div className="text-center py-8">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-            <p className="text-gray-500 mt-2">게시물을 불러오는 중...</p>
+  // 로딩 중
+  if (isLoading) {
+    return (
+      <WebLayout title="홈">
+        <div className="w-full h-screen flex items-center justify-center">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-blue-600 mb-4 mx-auto" />
+            <p className="text-gray-700 text-lg">게시물을 불러오는 중...</p>
           </div>
-        )}
+        </div>
+      </WebLayout>
+    );
+  }
 
-        {/* 에러 상태 */}
-        {error && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-            <p className="text-red-600">{error}</p>
-            <button 
-              onClick={() => window.location.reload()} 
-              className="mt-2 px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 text-sm"
+  // 에러 발생
+  if (error) {
+    return (
+      <WebLayout title="홈">
+        <div className="w-full h-screen flex items-center justify-center">
+          <div className="text-center px-6">
+            <p className="text-red-500 text-lg mb-4">{error}</p>
+            <button
+              onClick={() => loadPosts()}
+              className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
             >
               다시 시도
             </button>
           </div>
-        )}
+        </div>
+      </WebLayout>
+    );
+  }
 
-        {/* 게시물 목록 */}
-        {!isLoading && !error && (
-          <div className="space-y-4">
-            {posts.length === 0 ? (
-              <div className="text-center py-12">
-                <div className="text-6xl mb-4">📝</div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">아직 게시물이 없습니다</h3>
-                <p className="text-gray-500">첫 번째 게시물을 작성해보세요!</p>
-              </div>
+  // 게시물 없음
+  if (modernPosts.length === 0) {
+    return (
+      <WebLayout title="홈">
+        <div className="w-full h-screen flex items-center justify-center">
+          <div className="text-center px-6">
+            <p className="text-gray-700 text-lg mb-2">아직 게시물이 없습니다</p>
+            <p className="text-gray-500 text-sm mb-6">첫 게시물을 만들어보세요!</p>
+            <button
+              onClick={() => router.push('/mint')}
+              className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              게시물 만들기
+            </button>
+          </div>
+        </div>
+      </WebLayout>
+    );
+  }
+
+  // 릴스 스타일 피드 (중앙 배치)
+  return (
+    <div className="min-h-screen bg-white">
+      {/* 왼쪽 사이드바는 WebLayout의 일부로 항상 표시 */}
+      <div className="fixed left-0 top-0 h-full w-64 bg-white border-r border-gray-200 z-40">
+        <div className="flex flex-col h-full">
+          {/* 로고 */}
+          <div className="p-6 border-b border-gray-200">
+            <a href="/" className="text-2xl font-bold text-black hover:text-blue-600 transition-colors">
+              Web3 SNS
+            </a>
+          </div>
+
+          {/* 메뉴 */}
+          <nav className="flex-1 p-4 space-y-2">
+            <a href="/" className="flex items-center space-x-3 px-3 py-2 rounded-lg bg-gray-100">
+              <span className="text-xl">🏠</span>
+              <span className="font-medium text-black">홈</span>
+            </a>
+            <a href="/search" className="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-gray-100">
+              <span className="text-xl">🔍</span>
+              <span className="font-medium text-black">검색</span>
+            </a>
+            {isLoggedIn ? (
+              <a href="/mint" className="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-gray-100">
+                <span className="text-xl">➕</span>
+                <span className="font-medium text-black">만들기</span>
+              </a>
             ) : (
-              posts.map((post) => (
-                <div key={post.tokenId} className="bg-white rounded-lg shadow-sm p-6 border">
-                  <div className="flex items-center space-x-3 mb-4">
-                    <div className="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center text-white font-bold">
-                      {post.creatorAddress ? post.creatorAddress.slice(2, 4).toUpperCase() : 'U'}
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-gray-900">
-                        {post.creatorAddress ? `${post.creatorAddress.slice(0, 6)}...${post.creatorAddress.slice(-4)}` : 'Unknown User'}
-                      </h3>
-                      <p className="text-sm text-gray-500">
-                        {new Date(post.createdAt).toLocaleString('ko-KR')}
-                      </p>
-                    </div>
-                  </div>
-                  
-                  {/* 게시물 제목 */}
-                  {post.title && (
-                    <h4 className="text-lg font-semibold text-gray-900 mb-2">{post.title}</h4>
-                  )}
-                  
-                  {/* 게시물 내용 */}
-                  <p className="text-gray-800 mb-4">{post.description}</p>
-                  
-                  {/* 미디어 */}
-                  {post.ipfsHash && (
-                    <div className="mb-4">
-                      {post.contentType?.startsWith('video/') ? (
-                        <video 
-                          src={`https://gateway.pinata.cloud/ipfs/${post.ipfsHash}`}
-                          controls
-                          className="max-w-full h-auto rounded-lg"
-                          preload="metadata"
-                          onError={(e) => {
-                            // Fallback to ipfs.io gateway
-                            e.currentTarget.src = `https://ipfs.io/ipfs/${post.ipfsHash}`;
-                          }}
-                        >
-                          비디오를 재생할 수 없습니다.
-                        </video>
-                      ) : post.contentType?.startsWith('audio/') ? (
-                        <audio 
-                          src={`https://gateway.pinata.cloud/ipfs/${post.ipfsHash}`}
-                          controls
-                          className="w-full rounded-lg"
-                          preload="metadata"
-                          onError={(e) => {
-                            // Fallback to ipfs.io gateway
-                            e.currentTarget.src = `https://ipfs.io/ipfs/${post.ipfsHash}`;
-                          }}
-                        >
-                          오디오를 재생할 수 없습니다.
-                        </audio>
-                      ) : (
-                        <img 
-                          src={`https://gateway.pinata.cloud/ipfs/${post.ipfsHash}`}
-                          alt="Post media"
-                          className="max-w-full h-auto rounded-lg"
-                          onError={(e) => {
-                            // Fallback to ipfs.io gateway
-                            e.currentTarget.src = `https://ipfs.io/ipfs/${post.ipfsHash}`;
-                          }}
-                        />
-                      )}
-                    </div>
-                  )}
-                  
-                  {/* 해시태그 */}
-                  {post.hashtags && post.hashtags.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mb-4">
-                      {post.hashtags.map((hashtag: string, index: number) => (
-                        <span 
-                          key={index}
-                          className="px-2 py-1 bg-blue-100 text-blue-600 rounded-full text-xs"
-                        >
-                          #{hashtag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  
-                  {/* 가격 정보 */}
-                  {post.price && (
-                    <div className="bg-gray-50 rounded-lg p-3 mb-4">
-                      <div className="flex justify-between items-center">
-                        <span className="text-sm text-gray-600">가격</span>
-                        <span className="font-semibold text-gray-900">
-                          {Number(post.price) / 1e18} USDC
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                  
-                  {/* 액션 버튼들 */}
-                  <div className="flex items-center space-x-4 text-sm text-gray-500">
-                    <button className="flex items-center space-x-1 hover:text-red-500">
-                      <span>❤️</span>
-                      <span>{post.likesCount || 0}</span>
-                    </button>
-                    <button className="flex items-center space-x-1 hover:text-blue-500">
-                      <span>💬</span>
-                      <span>{post.commentsCount || 0}</span>
-                    </button>
-                    <button className="flex items-center space-x-1 hover:text-green-500">
-                      <span>🔄</span>
-                      <span>공유</span>
-                    </button>
-                    <button className="flex items-center space-x-1 hover:text-purple-500">
-                      <span>💰</span>
-                      <span>구매</span>
-                    </button>
-                  </div>
-                </div>
-              ))
+              <a href="/auth?redirect=/mint" className="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-gray-100">
+                <span className="text-xl">➕</span>
+                <span className="font-medium text-black">만들기</span>
+              </a>
+            )}
+            <a href="/shop" className="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-gray-100">
+              <span className="text-xl">🛍️</span>
+              <span className="font-medium text-black">Shop</span>
+            </a>
+            <a 
+              href={isLoggedIn && address ? `/profile/${address}` : '/auth'}
+              className="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-gray-100"
+            >
+              <span className="text-xl">👤</span>
+              <span className="font-medium text-black">프로필</span>
+            </a>
+          </nav>
+
+          {/* 하단 더보기 */}
+          <div ref={moreMenuRef} className="p-4 border-t border-gray-200 relative">
+            <button 
+              onClick={() => setShowMoreMenu(!showMoreMenu)}
+              className="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors w-full"
+            >
+              <span className="text-xl">☰</span>
+              <span className="font-medium text-black">더보기</span>
+            </button>
+
+            {/* 더보기 드롭다운 메뉴 */}
+            {showMoreMenu && (
+              <div className="absolute bottom-full left-4 right-4 mb-2 bg-white rounded-lg shadow-lg border border-gray-200 py-2">
+                <Link
+                  href="/bookmarks"
+                  onClick={() => setShowMoreMenu(false)}
+                  className="flex items-center space-x-3 px-4 py-2 hover:bg-gray-100 transition-colors"
+                >
+                  <span className="text-lg">🔖</span>
+                  <span className="font-medium text-black">저장됨</span>
+                </Link>
+                
+                <Link
+                  href="/settings"
+                  onClick={() => setShowMoreMenu(false)}
+                  className="flex items-center space-x-3 px-4 py-2 hover:bg-gray-100 transition-colors"
+                >
+                  <span className="text-lg">⚙️</span>
+                  <span className="font-medium text-black">설정</span>
+                </Link>
+              </div>
             )}
           </div>
-        )}
-
+        </div>
       </div>
 
-      {/* 📱 하단 네비게이션 */}
-      <BottomNavigation />
-
-    </main>
+      {/* 중앙 피드 영역 */}
+      <div className="ml-64 flex justify-center bg-black">
+        <div className="w-full max-w-xl">
+          <ModernPostFeed
+            initialPosts={modernPosts}
+            onLoadMore={handleLoadMore}
+            onPurchase={handlePurchase}
+          />
+        </div>
+      </div>
+    </div>
   );
 }
