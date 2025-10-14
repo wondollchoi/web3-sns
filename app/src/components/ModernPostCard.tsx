@@ -288,11 +288,9 @@ export function ModernPostCard({
             </motion.div>
 
             {/* Share Button */}
-            <div className="flex flex-col items-center gap-1">
-              <div className="h-14 w-14 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                <ShareButton postId={post.id} title={post.title || post.caption} />
-              </div>
-            </div>
+            <motion.div whileTap={{ scale: 0.9 }}>
+              <ShareButton postId={post.id} title={post.title || post.caption} description={post.caption} />
+            </motion.div>
 
             {/* Purchase Button (if NFT) */}
             {post.pstPrice && onPurchase && (

@@ -5,13 +5,15 @@
  */
 
 import { Router } from 'express';
-import userRoutes from './users';
-import postRoutes from './posts';     // 게시물 라우터 임포트
-import revenueRoutes from './revenue'; // 수익 라우터 임포트
-import feedRoutes from './feed';       // 피드 라우터 임포트
-import authRouter from './auth';       // 인증 라우터 임포트
-import searchRouter from './search';   // 검색 라우터 임포트
-import uploadRouter from './upload';   // 업로드 라우터 임포트
+// import userRoutes from './users';  // Phase 1에서 일시 비활성화
+// import postRoutes from './posts';     // Phase 1에서 일시 비활성화
+// import revenueRoutes from './revenue'; // Phase 1에서 일시 비활성화
+// import feedRoutes from './feed';       // Phase 1에서 일시 비활성화
+// import authRouter from './auth';       // Phase 1에서 일시 비활성화 (Web3 wallet auth)
+import authSocialRouter from './authSocial'; // 소셜 로그인 라우터 임포트
+import smsAuthRouter from './smsAuth'; // SMS 인증 라우터 임포트
+// import searchRouter from './search';   // Phase 1에서 일시 비활성화
+// import uploadRouter from './upload';   // Phase 1에서 일시 비활성화
 
 const router = Router();
 
@@ -75,19 +77,19 @@ router.get('/', (req, res) => {
 });
 
 /**
- * 📚 API 버전 1 라우트 등록
- * 
- * 왜 버전을 나누는가?
- * - API 호환성 유지
- * - 점진적 업그레이드 지원
- * - 레거시 클라이언트 지원
+ * 📚 API 라우트 등록 (Phase 1)
+ *
+ * Phase 1에서는 소셜 로그인과 SMS 인증만 활성화
+ * 나머지 API는 Phase 2/3에서 점진적으로 활성화
  */
-router.use('/v1/users', userRoutes);
-router.use('/v1/posts', postRoutes);     // 게시물 라우터 연결
-router.use('/v1/revenue', revenueRoutes); // 수익 라우터 연결
-router.use('/v1/feed', feedRoutes);       // 피드 라우터 연결
-router.use('/auth', authRouter);         // 인증 라우터 연결
-router.use('/search', searchRouter);     // 검색 라우터 연결
-router.use('/upload', uploadRouter);     // 업로드 라우터 연결
+// router.use('/v1/users', userRoutes);  // Phase 1에서 일시 비활성화
+// router.use('/v1/posts', postRoutes);     // Phase 1에서 일시 비활성화
+// router.use('/v1/revenue', revenueRoutes); // Phase 1에서 일시 비활성화
+// router.use('/v1/feed', feedRoutes);       // Phase 1에서 일시 비활성화
+// router.use('/auth', authRouter);         // Phase 1에서 일시 비활성화
+router.use('/auth/social', authSocialRouter); // 소셜 로그인 라우터 연결
+router.use('/sms', smsAuthRouter);       // SMS 인증 라우터 연결
+// router.use('/search', searchRouter);     // Phase 1에서 일시 비활성화
+// router.use('/upload', uploadRouter);     // Phase 1에서 일시 비활성화
 
 export default router;

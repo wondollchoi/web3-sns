@@ -243,7 +243,7 @@ export default function PostDetailPage() {
                   postId={post.id}
                   initialIsBookmarked={post.isBookmarked}
                 />
-                <ShareButton postId={post.id} title={post.title} />
+                <ShareButton postId={post.id} title={post.title} description={post.content} />
               </div>
             </div>
           </div>

@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "WDB",
+    "slug": "wdb-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#000000"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.wdb.mobile",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "kakaokompassauth",
+          "kakaolink"
+        ]
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#000000"
+      },
+      "package": "com.wdb.mobile",
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "@react-native-seoul/kakao-login",
+        {
+          "kakaoAppKey": "YOUR_KAKAO_NATIVE_APP_KEY",
+          "useKakaoLink": true
+        }
+      ],
+      [
+        "@react-native-seoul/naver-login",
+        {
+          "consumerKey": "YOUR_NAVER_CLIENT_ID",
+          "consumerSecret": "YOUR_NAVER_CLIENT_SECRET",
+          "appName": "WDB",
+          "serviceUrlScheme": "wdb"
+        }
+      ],
+      "@react-native-google-signin/google-signin",
+      "expo-apple-authentication",
+      "expo-dev-client"
+    ]
+  }
+}

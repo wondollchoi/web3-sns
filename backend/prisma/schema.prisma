@@ -9,32 +9,77 @@ datasource db {
 
 /// *
 ///  * 👤 사용자 테이블
-///  * 
-///  * 지갑 기반 사용자 시스템:
-///  * - wallet_address가 Primary Key
-///  * - 프로필 정보 (닉네임, 바이오, 이미지)
-///  * - 팔로우 관계
-///  * - 관리자 권한
+///  *
+///  * Phase 1: 소셜 로그인 기반 (카카오, 구글, Apple, 이메일)
+///  * Phase 2: Web3 지갑 연동 추가 (선택적)
+///  *
+///  * - id (UUID)가 Primary Key
+///  * - 소셜 로그인 ID (kakaoId, googleId, appleId)
+///  * - 이메일/비밀번호 로그인 지원
+///  * - wallet_address는 Phase 2부터 사용 (nullable)
 model User {
-  wallet_address   String     @id @db.VarChar(42)
-  nickname         String     @unique @db.VarChar(50)
-  display_name     String?    @db.VarChar(100)
-  bio              String?
-  profile_image    String?
-  cover_image      String?
-  is_verified      Boolean    @default(false)
-  is_admin         Boolean    @default(false)
-  reputation       Int        @default(50)
-  followers_count  Int        @default(0)
-  following_count  Int        @default(0)
-  posts_count      Int        @default(0)
-  is_public        Boolean    @default(true)
-  allow_dm         Boolean    @default(true)
-  created_at       DateTime   @default(now())
-  updated_at       DateTime   @updatedAt
-  last_active_at   DateTime   @default(now())
-  pst_balance      Decimal    @default(0) @db.Decimal(65, 0)
-  usdc_balance     Decimal    @default(0) @db.Decimal(65, 0)
+  id String @id @default(uuid())
+
+  // 소셜 로그인 ID (Phase 1)
+  kakao_id  String? @unique @db.VarChar(100)
+  google_id String? @unique @db.VarChar(100)
+  naver_id  String? @unique @db.VarChar(100)
+  apple_id  String? @unique @db.VarChar(100)
+
+  // 이메일/비밀번호 로그인
+  email         String? @unique @db.VarChar(255)
+  password_hash String? @db.VarChar(255)
+
+  // 본인인증 (선택적)
+  phone_number      String?   @unique @db.VarChar(20)
+  phone_verified    Boolean   @default(false)
+  phone_verified_at DateTime?
+
+  // 약관 동의
+  terms_agreed_at   DateTime? // 이용약관 동의 시각
+  privacy_agreed_at DateTime? // 개인정보 처리방침 동의 시각
+  marketing_agreed  Boolean   @default(false) // 마케팅 수신 동의 (선택)
+
+  // Web3 지갑 (Phase 2, nullable)
+  wallet_address String? @unique @db.VarChar(42)
+
+  // 프로필 정보
+  nickname      String  @unique @db.VarChar(50)
+  display_name  String? @db.VarChar(100)
+  bio           String?
+  profile_image String?
+  cover_image   String?
+
+  // WDB 전용 필드
+  street_dance_styles String[] @default([])
+  battle_wins         Int      @default(0)
+  total_earnings      Decimal  @default(0) @db.Decimal(10, 2)
+
+  // 권한 및 상태
+  is_verified Boolean @default(false)
+  is_admin    Boolean @default(false)
+  reputation  Int     @default(50)
+
+  // 통계
+  followers_count Int @default(0)
+  following_count Int @default(0)
+  posts_count     Int @default(0)
+
+  // 설정
+  is_public Boolean @default(true)
+  allow_dm  Boolean @default(true)
+
+  // 타임스탬프
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+  last_active_at DateTime @default(now())
+
+  // 잔액 (Phase 1: 포인트, Phase 2: 토큰)
+  points_balance Decimal @default(0) @db.Decimal(10, 2)
+  pst_balance    Decimal @default(0) @db.Decimal(65, 0)
+  usdc_balance   Decimal @default(0) @db.Decimal(65, 0)
+
+  // Relations
   bookmarks        Bookmark[]
   comments         Comment[]
   follows_given    Follow[]   @relation("UserFollows")
@@ -49,15 +94,18 @@ model User {
 
 /// *
 ///  * 📝 게시물 메타데이터 테이블
-///  * 
-///  * 블록체인과 동기화되는 게시물 정보:
-///  * - token_id가 Primary Key (NFT ID와 동일)
-///  * - IPFS 메타데이터와 검색을 위한 텍스트 데이터
-///  * - 조회수, 좋아요 등 상호작용 통계
+///  *
+///  * Phase 1: 일반 게시물 (포인트 기반)
+///  * Phase 2: NFT 업그레이드 옵션 (token_id 사용)
+///  *
+///  * - id (UUID)가 Primary Key
+///  * - creator_id로 User 참조
+///  * - token_id는 Phase 2부터 사용 (nullable)
 model Post {
-  token_id            BigInt                   @id
-  creator_address     String                   @db.VarChar(42)
-  current_owner       String                   @db.VarChar(42)
+  id                  String                   @id @default(uuid())
+  token_id            BigInt?                  @unique
+  creator_id          String
+  current_owner_id    String?
   title               String                   @db.VarChar(200)
   description         String?
   content_type        String                   @db.VarChar(20)
@@ -84,11 +132,11 @@ model Post {
   likes               PostLike[]
   price_history       PostPriceHistory[]
   secondary_trades    PostSecondaryTrade[]
-  creator             User                     @relation(fields: [creator_address], references: [wallet_address])
+  creator             User                     @relation(fields: [creator_id], references: [id])
   reports             Report[]
   view_logs           ViewLog[]
 
-  @@index([creator_address])
+  @@index([creator_id])
   @@index([created_at])
   @@index([quality_score, created_at])
   @@map("posts")
@@ -96,19 +144,19 @@ model Post {
 
 /// *
 ///  * 👥 팔로우 관계 테이블
-///  * 
+///  *
 ///  * 사용자 간의 팔로우 관계:
-///  * - follower_address: 팔로우하는 사람
-///  * - following_address: 팔로우받는 사람
+///  * - follower_id: 팔로우하는 사람
+///  * - following_id: 팔로우받는 사람
 model Follow {
-  id                String   @id @default(cuid())
-  follower_address  String   @db.VarChar(42)
-  following_address String   @db.VarChar(42)
-  created_at        DateTime @default(now())
-  follower          User     @relation("UserFollows", fields: [follower_address], references: [wallet_address])
-  following         User     @relation("UserFollowed", fields: [following_address], references: [wallet_address])
+  id           String   @id @default(cuid())
+  follower_id  String
+  following_id String
+  created_at   DateTime @default(now())
+  follower     User     @relation("UserFollows", fields: [follower_id], references: [id])
+  following    User     @relation("UserFollowed", fields: [following_id], references: [id])
 
-  @@unique([follower_address, following_address])
+  @@unique([follower_id, following_id])
   @@map("follows")
 }
 
@@ -118,14 +166,14 @@ model Follow {
 ///  * 게시물 좋아요 기록:
 ///  * - 중복 방지를 위한 복합 유니크 키
 model PostLike {
-  id           String   @id @default(cuid())
-  user_address String   @db.VarChar(42)
-  token_id     BigInt
-  created_at   DateTime @default(now())
-  post         Post     @relation(fields: [token_id], references: [token_id])
-  user         User     @relation(fields: [user_address], references: [wallet_address])
+  id         String   @id @default(cuid())
+  user_id    String
+  post_id    String
+  created_at DateTime @default(now())
+  post       Post     @relation(fields: [post_id], references: [id])
+  user       User     @relation(fields: [user_id], references: [id])
 
-  @@unique([user_address, token_id])
+  @@unique([user_id, post_id])
   @@map("post_likes")
 }
 
@@ -135,83 +183,83 @@ model PostLike {
 ///  * 게시물 북마크 기록:
 ///  * - 중복 방지를 위한 복합 유니크 키
 model Bookmark {
-  id           String   @id @default(cuid())
-  user_address String   @db.VarChar(42)
-  token_id     BigInt
-  created_at   DateTime @default(now())
-  post         Post     @relation(fields: [token_id], references: [token_id])
-  user         User     @relation(fields: [user_address], references: [wallet_address])
+  id         String   @id @default(cuid())
+  user_id    String
+  post_id    String
+  created_at DateTime @default(now())
+  post       Post     @relation(fields: [post_id], references: [id])
+  user       User     @relation(fields: [user_id], references: [id])
 
-  @@unique([user_address, token_id])
+  @@unique([user_id, post_id])
   @@map("bookmarks")
 }
 
 /// *
 ///  * 💬 댓글 테이블
-///  * 
+///  *
 ///  * 게시물 댓글 시스템:
 ///  * - 대댓글 지원 (parent_id)
 ///  * - 좋아요 수 캐싱
 model Comment {
-  id           String    @id @default(cuid())
-  user_address String    @db.VarChar(42)
-  token_id     BigInt
-  parent_id    String?
-  content      String
-  like_count   Int       @default(0)
-  created_at   DateTime  @default(now())
-  updated_at   DateTime  @updatedAt
-  parent       Comment?  @relation("CommentReplies", fields: [parent_id], references: [id])
-  replies      Comment[] @relation("CommentReplies")
-  post         Post      @relation(fields: [token_id], references: [token_id])
-  user         User      @relation(fields: [user_address], references: [wallet_address])
+  id         String    @id @default(cuid())
+  user_id    String
+  post_id    String
+  parent_id  String?
+  content    String
+  like_count Int       @default(0)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+  parent     Comment?  @relation("CommentReplies", fields: [parent_id], references: [id])
+  replies    Comment[] @relation("CommentReplies")
+  post       Post      @relation(fields: [post_id], references: [id])
+  user       User      @relation(fields: [user_id], references: [id])
 
-  @@index([token_id, created_at])
+  @@index([post_id, created_at])
   @@map("comments")
 }
 
 /// *
 ///  * 👁️ 조회 로그 테이블
-///  * 
+///  *
 ///  * 게시물 조회 기록:
 ///  * - 중복 조회 방지 (같은 사용자가 같은 게시물을 24시간 내 여러 번 조회)
 ///  * - 조회 시간대별 분석
 model ViewLog {
-  id           String   @id @default(cuid())
-  user_address String?  @db.VarChar(42)
-  token_id     BigInt
-  ip_address   String?  @db.VarChar(45)
-  user_agent   String?
-  viewed_at    DateTime @default(now())
-  post         Post     @relation(fields: [token_id], references: [token_id])
+  id         String   @id @default(cuid())
+  user_id    String?
+  post_id    String
+  ip_address String?  @db.VarChar(45)
+  user_agent String?
+  viewed_at  DateTime @default(now())
+  post       Post     @relation(fields: [post_id], references: [id])
 
-  @@index([token_id, viewed_at])
-  @@index([user_address, viewed_at])
+  @@index([post_id, viewed_at])
+  @@index([user_id, viewed_at])
   @@map("view_logs")
 }
 
 /// *
 ///  * 🚨 신고 테이블
-///  * 
+///  *
 ///  * 사용자 신고 시스템:
 ///  * - 게시물 신고
 ///  * - 신고 이유 및 상세 내용
 ///  * - 처리 상태
 model Report {
-  id               String    @id @default(cuid())
-  reporter_address String    @db.VarChar(42)
-  target_address   String?   @db.VarChar(42)
-  token_id         BigInt?
-  reason           String    @db.VarChar(50)
-  details          String?
-  status           String    @default("pending")
-  admin_notes      String?
-  resolved_by      String?   @db.VarChar(42)
-  created_at       DateTime  @default(now())
-  resolved_at      DateTime?
-  reporter         User      @relation("ReportMaker", fields: [reporter_address], references: [wallet_address])
-  target_user      User?     @relation("ReportTarget", fields: [target_address], references: [wallet_address])
-  target_post      Post?     @relation(fields: [token_id], references: [token_id])
+  id          String    @id @default(cuid())
+  reporter_id String
+  target_id   String?
+  post_id     String?
+  reason      String    @db.VarChar(50)
+  details     String?
+  status      String    @default("pending")
+  admin_notes String?
+  resolved_by String?
+  created_at  DateTime  @default(now())
+  resolved_at DateTime?
+  reporter    User      @relation("ReportMaker", fields: [reporter_id], references: [id])
+  target_user User?     @relation("ReportTarget", fields: [target_id], references: [id])
+  target_post Post?     @relation(fields: [post_id], references: [id])
 
   @@index([status, created_at])
   @@map("reports")
@@ -219,62 +267,62 @@ model Report {
 
 /// *
 ///  * 📊 피드 캐시 테이블
-///  * 
+///  *
 ///  * 개인화된 피드 캐싱:
 ///  * - 사용자별 추천 게시물 목록
 ///  * - TTL을 통한 자동 만료
 model FeedCache {
-  id           String   @id @default(cuid())
-  user_address String   @db.VarChar(42)
-  feed_type    String   @db.VarChar(20)
-  post_ids     String
-  created_at   DateTime @default(now())
-  expires_at   DateTime
+  id         String   @id @default(cuid())
+  user_id    String
+  feed_type  String   @db.VarChar(20)
+  post_ids   String
+  created_at DateTime @default(now())
+  expires_at DateTime
 
-  @@index([user_address, feed_type])
+  @@index([user_id, feed_type])
   @@index([expires_at])
   @@map("feed_cache")
 }
 
 /// *
 ///  * 💰 게시물 가격 히스토리 테이블
-///  * 
+///  *
 ///  * PST 토큰 경제 시스템:
 ///  * - 게시물별 가격 변동 추적
 ///  * - AMM 알고리즘 기반 동적 가격
 ///  * - 거래량과 가격 상관관계 분석
 model PostPriceHistory {
   id                  String   @id @default(cuid())
-  token_id            BigInt
+  post_id             String
   price_usdc          BigInt
   price_pst           BigInt
   trade_volume_24h    BigInt   @default(0)
   market_cap          BigInt   @default(0)
   price_change_reason String   @db.VarChar(50)
-  triggered_by_user   String?  @db.VarChar(42)
+  triggered_by_user   String?
   engagement_score    Float    @default(0.0)
   quality_multiplier  Float    @default(1.0)
   time_decay_factor   Float    @default(1.0)
   created_at          DateTime @default(now())
-  post                Post     @relation(fields: [token_id], references: [token_id])
+  post                Post     @relation(fields: [post_id], references: [id])
 
-  @@index([token_id, created_at])
+  @@index([post_id, created_at])
   @@index([created_at])
   @@map("post_price_history")
 }
 
 /// *
 ///  * 📈 광고 수익 테이블
-///  * 
+///  *
 ///  * 게시물별 일일 광고 수익:
 ///  * - 조회수 기반 광고 수익
 ///  * - PST 토큰으로 지급
 ///  * - 창작자/소유자/네트워크 3자 분배
 model PostAdRevenue {
   id                      String    @id @default(cuid())
-  token_id                BigInt
-  owner_address           String    @db.VarChar(42)
-  creator_address         String    @db.VarChar(42)
+  post_id                 String
+  owner_id                String
+  creator_id              String
   date                    DateTime  @db.Date
   views_count             Int
   total_revenue_pst       BigInt
@@ -295,57 +343,57 @@ model PostAdRevenue {
   owner_tx_hash           String?   @db.VarChar(66)
   network_tx_hash         String?   @db.VarChar(66)
   created_at              DateTime  @default(now())
-  post                    Post      @relation(fields: [token_id], references: [token_id])
+  post                    Post      @relation(fields: [post_id], references: [id])
 
-  @@unique([token_id, date])
-  @@index([owner_address, date])
-  @@index([creator_address, date])
+  @@unique([post_id, date])
+  @@index([owner_id, date])
+  @@index([creator_id, date])
   @@index([date, creator_claimed, owner_claimed])
   @@map("post_ad_revenue")
 }
 
 /// *
 ///  * 🪙 PST 토큰 거래 히스토리
-///  * 
+///  *
 ///  * PST ↔ USDC 환전 기록:
 ///  * - 플랫폼 내 교환소 거래
 ///  * - 환율 변동 추적
 ///  * - 유동성 풀 관리
 model PSTTransaction {
   id               String   @id @default(cuid())
-  user_address     String   @db.VarChar(42)
+  user_id          String
   transaction_type String   @db.VarChar(20)
   pst_amount       BigInt
   usdc_amount      BigInt
   exchange_rate    Float
   fee_pst          BigInt   @default(0)
   fee_usdc         BigInt   @default(0)
-  related_token_id BigInt?
+  related_post_id  String?
   related_action   String?  @db.VarChar(50)
   tx_hash          String?  @db.VarChar(66)
   block_number     BigInt?
   gas_used         BigInt?
   created_at       DateTime @default(now())
 
-  @@index([user_address, created_at])
+  @@index([user_id, created_at])
   @@index([transaction_type, created_at])
-  @@index([related_token_id])
+  @@index([related_post_id])
   @@map("pst_transactions")
 }
 
 /// *
 ///  * 🔄 2차 거래 기록 테이블
-///  * 
+///  *
 ///  * NFT 거래 및 수수료 분배:
 ///  * - 판매자 → 구매자 거래 기록
 ///  * - 3자 분배: 판매자 90% + 창작자 5% + 네트워크 5%
 ///  * - 개별 지급 상태 추적
 model PostSecondaryTrade {
   id              String    @id @default(cuid())
-  token_id        BigInt
-  seller_address  String    @db.VarChar(42)
-  buyer_address   String    @db.VarChar(42)
-  creator_address String    @db.VarChar(42)
+  post_id         String
+  seller_id       String
+  buyer_id        String
+  creator_id      String
   total_price     BigInt
   seller_revenue  BigInt
   creator_royalty BigInt
@@ -367,26 +415,26 @@ model PostSecondaryTrade {
   block_number    BigInt?
   gas_fee         BigInt?
   created_at      DateTime  @default(now())
-  post            Post      @relation(fields: [token_id], references: [token_id])
+  post            Post      @relation(fields: [post_id], references: [id])
 
-  @@index([token_id, created_at])
-  @@index([seller_address, created_at])
-  @@index([buyer_address, created_at])
-  @@index([creator_address, royalty_paid])
+  @@index([post_id, created_at])
+  @@index([seller_id, created_at])
+  @@index([buyer_id, created_at])
+  @@index([creator_id, royalty_paid])
   @@index([seller_paid, royalty_paid, network_paid])
   @@map("post_secondary_trades")
 }
 
 /// *
 ///  * 💰 창작자 로열티 수익 집계 테이블
-///  * 
+///  *
 ///  * 창작자별 로열티 수익 추적:
 ///  * - 일별/월별 로열티 집계
 ///  * - 광고 수익 + 2차 거래 로열티 통합
 ///  * - 세금 신고용 데이터
 model CreatorRoyaltyEarnings {
   id                            String   @id @default(cuid())
-  creator_address               String   @db.VarChar(42)
+  creator_id                    String
   period_type                   String   @db.VarChar(10)
   period_date                   DateTime @db.Date
   ad_revenue_pst                BigInt   @default(0)
@@ -398,23 +446,23 @@ model CreatorRoyaltyEarnings {
   total_revenue_usdc_equivalent BigInt   @default(0)
   last_updated                  DateTime @default(now())
 
-  @@unique([creator_address, period_type, period_date])
-  @@index([creator_address, period_date])
+  @@unique([creator_id, period_type, period_date])
+  @@index([creator_id, period_date])
   @@index([period_type, period_date])
   @@map("creator_royalty_earnings")
 }
 
 /// *
 ///  * 💎 게시물 투자 분석 테이블
-///  * 
+///  *
 ///  * NFT 투자 관점의 게시물 분석:
 ///  * - ROI (투자 수익률) 추적
 ///  * - 보유 기간별 수익 계산
 ///  * - 투자자별 포트폴리오 관리
 model PostInvestmentAnalysis {
   id                  String    @id @default(cuid())
-  token_id            BigInt
-  owner_address       String    @db.VarChar(42)
+  post_id             String
+  owner_id            String
   purchase_price      BigInt
   purchase_date       DateTime
   purchase_tx_hash    String?   @db.VarChar(66)
@@ -430,11 +478,11 @@ model PostInvestmentAnalysis {
   sale_tx_hash        String?   @db.VarChar(66)
   last_calculated     DateTime  @default(now())
   is_active           Boolean   @default(true)
-  post                Post      @relation(fields: [token_id], references: [token_id])
+  post                Post      @relation(fields: [post_id], references: [id])
 
-  @@unique([token_id, owner_address, purchase_date])
-  @@index([owner_address, roi_percentage])
-  @@index([token_id, purchase_date])
+  @@unique([post_id, owner_id, purchase_date])
+  @@index([owner_id, roi_percentage])
+  @@index([post_id, purchase_date])
   @@index([is_active, roi_percentage])
   @@map("post_investment_analysis")
 }
@@ -472,24 +520,45 @@ model DailyPlatformStats {
 
 /// *
 ///  * 🔔 알림 테이블
-///  * 
+///  *
 ///  * 실시간 알림 시스템:
 ///  * - 좋아요, 댓글, 팔로우 알림
 ///  * - 읽음 상태 관리
 ///  * - 가격 변동, 수익 알림 추가
 model Notification {
-  id               String   @id @default(cuid())
-  user_address     String   @db.VarChar(42)
-  actor_address    String?  @db.VarChar(42)
-  type             String   @db.VarChar(20)
-  title            String   @db.VarChar(100)
-  message          String
-  related_token_id BigInt?
-  amount_pst       BigInt?
-  amount_usdc      BigInt?
-  is_read          Boolean  @default(false)
-  created_at       DateTime @default(now())
+  id              String   @id @default(cuid())
+  user_id         String
+  actor_id        String?
+  type            String   @db.VarChar(20)
+  title           String   @db.VarChar(100)
+  message         String
+  related_post_id String?
+  amount_pst      BigInt?
+  amount_usdc     BigInt?
+  is_read         Boolean  @default(false)
+  created_at      DateTime @default(now())
 
-  @@index([user_address, is_read, created_at])
+  @@index([user_id, is_read, created_at])
   @@map("notifications")
+}
+/// *
+///  * 📱 SMS 인증 코드 테이블
+///  *
+///  * 휴대폰 본인인증용 SMS 코드 관리:
+///  * - 6자리 인증코드
+///  * - 5분 유효기간
+///  * - 재발송 제한
+model SmsVerification {
+  id            String   @id @default(cuid())
+  phone_number  String   @db.VarChar(20)
+  code          String   @db.VarChar(6)
+  is_verified   Boolean  @default(false)
+  expires_at    DateTime
+  created_at    DateTime @default(now())
+  verified_at   DateTime?
+  attempt_count Int      @default(0) // 인증 시도 횟수
+
+  @@index([phone_number, created_at])
+  @@index([expires_at])
+  @@map("sms_verifications")
 }

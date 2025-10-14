@@ -7,6 +7,7 @@
 
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
+import { CommentForm } from './CommentForm';
 
 interface Comment {
   id: string;
@@ -102,8 +103,14 @@ export function CommentList({ postId, sortBy = 'popular' }: CommentListProps) {
         <CommentItem
           key={comment.id}
           comment={comment}
+          postId={postId}
           onLike={handleLikeComment}
           onReply={(id) => setReplyingTo(id)}
+          onCancelReply={() => setReplyingTo(null)}
+          onReplySuccess={() => {
+            setReplyingTo(null);
+            loadComments();
+          }}
           isReplying={replyingTo === comment.id}
         />
       ))}
@@ -113,13 +120,25 @@ export function CommentList({ postId, sortBy = 'popular' }: CommentListProps) {
 
 interface CommentItemProps {
   comment: Comment;
+  postId: string;
   onLike: (id: string) => void;
   onReply: (id: string) => void;
+  onCancelReply: () => void;
+  onReplySuccess: () => void;
   isReplying: boolean;
   isReply?: boolean;
 }
 
-function CommentItem({ comment, onLike, onReply, isReplying, isReply = false }: CommentItemProps) {
+function CommentItem({ 
+  comment, 
+  postId,
+  onLike, 
+  onReply, 
+  onCancelReply,
+  onReplySuccess,
+  isReplying, 
+  isReply = false 
+}: CommentItemProps) {
   return (
     <div className={`flex gap-3 ${isReply ? 'ml-12' : ''}`}>
       {/* Avatar */}
@@ -163,14 +182,41 @@ function CommentItem({ comment, onLike, onReply, isReplying, isReply = false }: 
             ❤️ {comment.likes && comment.likes > 0 && comment.likes}
           </button>
           {!isReply && (
-            <button
-              onClick={() => onReply(comment.id)}
-              className="text-xs text-gray-500 hover:text-blue-500 transition-colors"
-            >
-              답글
-            </button>
+            <>
+              <button
+                onClick={() => isReplying ? onCancelReply() : onReply(comment.id)}
+                className={`text-xs transition-colors ${
+                  isReplying 
+                    ? 'text-red-500 hover:text-red-600' 
+                    : 'text-gray-500 hover:text-blue-500'
+                }`}
+              >
+                {isReplying ? '취소' : '답글'}
+              </button>
+              {comment.replies && comment.replies.length > 0 && (
+                <span className="text-xs text-gray-400">
+                  답글 {comment.replies.length}개
+                </span>
+              )}
+            </>
           )}
         </div>
+
+        {/* Reply Form */}
+        {isReplying && !isReply && (
+          <div className="mt-3 p-3 bg-gray-50 rounded-lg">
+            <div className="text-xs text-gray-600 mb-2">
+              <span className="font-medium">{comment.author.nickname}</span>님에게 답글 작성
+            </div>
+            <CommentForm
+              postId={postId}
+              parentId={comment.id}
+              onCommentAdded={onReplySuccess}
+              placeholder={`${comment.author.nickname}님에게 답글...`}
+              autoFocus
+            />
+          </div>
+        )}
 
         {/* Replies */}
         {comment.replies && comment.replies.length > 0 && (
@@ -179,8 +225,11 @@ function CommentItem({ comment, onLike, onReply, isReplying, isReply = false }: 
               <CommentItem
                 key={reply.id}
                 comment={reply}
+                postId={postId}
                 onLike={onLike}
                 onReply={onReply}
+                onCancelReply={onCancelReply}
+                onReplySuccess={onReplySuccess}
                 isReplying={false}
                 isReply={true}
               />
