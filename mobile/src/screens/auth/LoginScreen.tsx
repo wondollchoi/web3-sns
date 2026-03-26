@@ -23,7 +23,7 @@ import * as socialLogin from '../../services/socialLogin';
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
 export default function LoginScreen({ navigation }: Props) {
-  const { login, loginWithKakao } = useAuth();
+  const { login, loginWithSocial } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -53,12 +53,31 @@ export default function LoginScreen({ navigation }: Props) {
     try {
       const result = await socialLogin.loginWithKakao();
 
-      // 백엔드 API로 accessToken 전송
-      await loginWithKakao(result.accessToken);
+      // 백엔드로 authorization code 전송 → 서버에서 토큰 교환
+      await loginWithSocial('kakao', { code: result.code });
+      Alert.alert('로그인 성공', '카카오 로그인이 완료되었습니다.');
     } catch (error: any) {
       Alert.alert(
         '카카오 로그인 실패',
         error.message || '카카오 로그인에 실패했습니다.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleNaverLogin = async () => {
+    setIsLoading(true);
+    try {
+      const result = await socialLogin.loginWithNaver();
+
+      // 백엔드로 authorization code 전송 → 서버에서 토큰 교환
+      await loginWithSocial('naver', { code: result.code, state: result.state });
+      Alert.alert('로그인 성공', '네이버 로그인이 완료되었습니다.');
+    } catch (error: any) {
+      Alert.alert(
+        '네이버 로그인 실패',
+        error.message || '네이버 로그인에 실패했습니다.'
       );
     } finally {
       setIsLoading(false);
@@ -70,9 +89,9 @@ export default function LoginScreen({ navigation }: Props) {
     try {
       const result = await socialLogin.loginWithGoogle();
 
-      // TODO: Backend Google API 구현 필요
-      Alert.alert('구글 로그인', '백엔드 API 연동 준비 중입니다.');
-      console.log('Google ID Token:', result.idToken.slice(0, 30));
+      // 백엔드로 authorization code 전송 → 서버에서 토큰 교환
+      await loginWithSocial('google', { code: result.code });
+      Alert.alert('로그인 성공', '구글 로그인이 완료되었습니다.');
     } catch (error: any) {
       Alert.alert(
         '구글 로그인 실패',
@@ -88,9 +107,12 @@ export default function LoginScreen({ navigation }: Props) {
     try {
       const result = await socialLogin.loginWithApple();
 
-      // TODO: Backend Apple API 구현 필요
-      Alert.alert('Apple 로그인', '백엔드 API 연동 준비 중입니다.');
-      console.log('Apple Identity Token:', result.identityToken.slice(0, 30));
+      // 백엔드로 identityToken 전송 → 서버에서 검증
+      await loginWithSocial('apple', {
+        identityToken: result.identityToken,
+        authorizationCode: result.authorizationCode,
+      });
+      Alert.alert('로그인 성공', 'Apple 로그인이 완료되었습니다.');
     } catch (error: any) {
       Alert.alert(
         'Apple 로그인 실패',
@@ -161,13 +183,23 @@ export default function LoginScreen({ navigation }: Props) {
           <TouchableOpacity
             style={[styles.socialButton, styles.kakaoButton]}
             onPress={handleKakaoLogin}
+            disabled={isLoading}
           >
             <Text style={styles.socialButtonText}>카카오로 시작하기</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
+            style={[styles.socialButton, styles.naverButton]}
+            onPress={handleNaverLogin}
+            disabled={isLoading}
+          >
+            <Text style={styles.socialButtonText}>네이버로 시작하기</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             style={[styles.socialButton, styles.googleButton]}
             onPress={handleGoogleLogin}
+            disabled={isLoading}
           >
             <Text style={styles.socialButtonText}>Google로 시작하기</Text>
           </TouchableOpacity>
@@ -175,6 +207,7 @@ export default function LoginScreen({ navigation }: Props) {
           <TouchableOpacity
             style={[styles.socialButton, styles.appleButton]}
             onPress={handleAppleLogin}
+            disabled={isLoading}
           >
             <Text style={[styles.socialButtonText, styles.appleButtonText]}>
               Apple로 시작하기

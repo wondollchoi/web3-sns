@@ -1,0 +1,21 @@
+/// *
+///  * 📱 SMS 인증 코드 테이블
+///  *
+///  * 휴대폰 본인인증용 SMS 코드 관리:
+///  * - 6자리 인증코드
+///  * - 5분 유효기간
+///  * - 재발송 제한
+model SmsVerification {
+  id            String   @id @default(cuid())
+  phone_number  String   @db.VarChar(20)
+  code          String   @db.VarChar(6)
+  is_verified   Boolean  @default(false)
+  expires_at    DateTime
+  created_at    DateTime @default(now())
+  verified_at   DateTime?
+  attempt_count Int      @default(0) // 인증 시도 횟수
+
+  @@index([phone_number, created_at])
+  @@index([expires_at])
+  @@map("sms_verifications")
+}

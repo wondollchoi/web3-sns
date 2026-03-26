@@ -9,11 +9,13 @@ import { Router } from 'express';
 // import postRoutes from './posts';     // Phase 1에서 일시 비활성화
 // import revenueRoutes from './revenue'; // Phase 1에서 일시 비활성화
 // import feedRoutes from './feed';       // Phase 1에서 일시 비활성화
-// import authRouter from './auth';       // Phase 1에서 일시 비활성화 (Web3 wallet auth)
-import authSocialRouter from './authSocial'; // 소셜 로그인 라우터 임포트
-import smsAuthRouter from './smsAuth'; // SMS 인증 라우터 임포트
-// import searchRouter from './search';   // Phase 1에서 일시 비활성화
-// import uploadRouter from './upload';   // Phase 1에서 일시 비활성화
+import authRouter from './auth';         // Web3 wallet auth
+import authSocialRouter from './authSocial'; // 소셜 로그인 OAuth 콜백
+import smsAuthRouter from './smsAuth';   // SMS 인증 라우터
+import searchRouter from './search';     // Phase 0.5: 검색 기능
+import uploadRouter from './upload';     // Phase 0.5: 업로드 기능
+import battlesRouter from './battles';   // Phase 0.5: 배틀 시스템
+import walletRouter from './wallet';     // Phase 0.5: 지갑 시스템
 
 const router = Router();
 
@@ -77,19 +79,27 @@ router.get('/', (req, res) => {
 });
 
 /**
- * 📚 API 라우트 등록 (Phase 1)
+ * 📚 API 라우트 등록
  *
- * Phase 1에서는 소셜 로그인과 SMS 인증만 활성화
- * 나머지 API는 Phase 2/3에서 점진적으로 활성화
+ * Phase 0.5: Weekly Dance Battle MVP
+ * - 인증: 소셜 로그인 + SMS
+ * - 배틀: 참가, 투표, 상금
+ * - 지갑: 포인트, 출금
+ * - 업로드: 영상 업로드
+ * - 검색: 사용자, 해시태그
  */
-// router.use('/v1/users', userRoutes);  // Phase 1에서 일시 비활성화
-// router.use('/v1/posts', postRoutes);     // Phase 1에서 일시 비활성화
-// router.use('/v1/revenue', revenueRoutes); // Phase 1에서 일시 비활성화
-// router.use('/v1/feed', feedRoutes);       // Phase 1에서 일시 비활성화
-// router.use('/auth', authRouter);         // Phase 1에서 일시 비활성화
-router.use('/auth/social', authSocialRouter); // 소셜 로그인 라우터 연결
-router.use('/sms', smsAuthRouter);       // SMS 인증 라우터 연결
-// router.use('/search', searchRouter);     // Phase 1에서 일시 비활성화
-// router.use('/upload', uploadRouter);     // Phase 1에서 일시 비활성화
+// router.use('/v1/users', userRoutes);  // Phase 1에서 활성화
+// router.use('/v1/posts', postRoutes);     // Phase 1에서 활성화
+// router.use('/v1/revenue', revenueRoutes); // Phase 2에서 활성화
+// router.use('/v1/feed', feedRoutes);       // Phase 1에서 활성화
+
+// Phase 0.5 Active Routes
+router.use('/auth', authRouter);          // Web3 wallet auth (wallet sign)
+router.use('/auth', authSocialRouter);    // OAuth 콜백 (kakao, naver, google, apple)
+router.use('/sms', smsAuthRouter);        // SMS 인증
+router.use('/battles', battlesRouter);    // Weekly Dance Battle
+router.use('/wallet', walletRouter);      // Points & Withdrawal
+router.use('/search', searchRouter);      // Search users & hashtags
+router.use('/upload', uploadRouter);      // Video & thumbnail upload
 
 export default router;

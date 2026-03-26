@@ -1,11 +1,12 @@
 /**
  * WDB Mobile App
- * Phase 1: 소셜 로그인 + 이메일/비밀번호 인증
+ * Phase 0.5: Weekly Dance Battle MVP
  */
 
 import React, { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider } from './src/contexts/AuthContext';
+import { QueryProvider } from './src/providers/QueryProvider';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { initializeSocialLogins } from './src/services/socialLogin';
 
@@ -16,9 +17,11 @@ export default function App() {
   }, []);
 
   return (
-    <AuthProvider>
-      <StatusBar style="light" />
-      <RootNavigator />
-    </AuthProvider>
+    <QueryProvider>
+      <AuthProvider>
+        <StatusBar style="light" />
+        <RootNavigator />
+      </AuthProvider>
+    </QueryProvider>
   );
 }

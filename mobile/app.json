@@ -2,6 +2,7 @@
   "expo": {
     "name": "WDB",
     "slug": "wdb-mobile",
+    "scheme": "wdb",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -14,13 +15,7 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.wdb.mobile",
-      "infoPlist": {
-        "LSApplicationQueriesSchemes": [
-          "kakaokompassauth",
-          "kakaolink"
-        ]
-      }
+      "bundleIdentifier": "com.wdb.mobile"
     },
     "android": {
       "adaptiveIcon": {
@@ -35,25 +30,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      [
-        "@react-native-seoul/kakao-login",
-        {
-          "kakaoAppKey": "YOUR_KAKAO_NATIVE_APP_KEY",
-          "useKakaoLink": true
-        }
-      ],
-      [
-        "@react-native-seoul/naver-login",
-        {
-          "consumerKey": "YOUR_NAVER_CLIENT_ID",
-          "consumerSecret": "YOUR_NAVER_CLIENT_SECRET",
-          "appName": "WDB",
-          "serviceUrlScheme": "wdb"
-        }
-      ],
-      "@react-native-google-signin/google-signin",
-      "expo-apple-authentication",
-      "expo-dev-client"
+      "expo-apple-authentication"
     ]
   }
 }

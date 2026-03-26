@@ -93,4 +93,137 @@ router.get('/', optionalAuth, async (req, res): Promise<void> => {
   }
 });
 
+/**
+ * GET /api/search/users
+ * Search for users (Phase 0.5)
+ */
+router.get('/users', async (req, res): Promise<void> => {
+  try {
+    const { q, limit = 20 } = req.query;
+
+    if (!q || typeof q !== 'string') {
+      res.status(400).json({
+        success: false,
+        error: 'Query parameter required'
+      });
+      return;
+    }
+
+    const users = await prisma.user.findMany({
+      where: {
+        OR: [
+          { nickname: { contains: q, mode: 'insensitive' } },
+          { display_name: { contains: q, mode: 'insensitive' } }
+        ]
+      },
+      take: Number(limit),
+      select: {
+        id: true,
+        nickname: true,
+        display_name: true,
+        profile_image: true,
+        battle_wins: true,
+        is_verified: true
+      },
+      orderBy: {
+        battle_wins: 'desc'
+      }
+    });
+
+    res.json({
+      success: true,
+      data: users.map(user => ({
+        id: user.id,
+        nickname: user.nickname,
+        displayName: user.display_name,
+        profileImage: user.profile_image,
+        battleWins: user.battle_wins,
+        isVerified: user.is_verified
+      }))
+    });
+  } catch (error) {
+    console.error('Search users error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to search users'
+    });
+  }
+});
+
+/**
+ * GET /api/search/hashtags
+ * Search for hashtags (Phase 0.5)
+ */
+router.get('/hashtags', async (req, res): Promise<void> => {
+  try {
+    const { q, limit = 10 } = req.query;
+
+    if (!q || typeof q !== 'string') {
+      res.status(400).json({
+        success: false,
+        error: 'Query parameter required'
+      });
+      return;
+    }
+
+    const hashtags = await prisma.hashtagStats.findMany({
+      where: {
+        tag: {
+          contains: q,
+          mode: 'insensitive'
+        }
+      },
+      take: Number(limit),
+      orderBy: {
+        post_count: 'desc'
+      }
+    });
+
+    res.json({
+      success: true,
+      data: hashtags.map(tag => ({
+        tag: tag.tag,
+        postCount: tag.post_count
+      }))
+    });
+  } catch (error) {
+    console.error('Search hashtags error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to search hashtags'
+    });
+  }
+});
+
+/**
+ * GET /api/search/trending
+ * Get trending hashtags (Phase 0.5)
+ */
+router.get('/trending', async (req, res): Promise<void> => {
+  try {
+    const { limit = 10 } = req.query;
+
+    const trending = await prisma.hashtagStats.findMany({
+      take: Number(limit),
+      orderBy: {
+        post_count: 'desc'
+      }
+    });
+
+    res.json({
+      success: true,
+      data: trending.map(tag => ({
+        tag: tag.tag,
+        postCount: tag.post_count
+      }))
+    });
+  } catch (error) {
+    console.error('Get trending hashtags error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch trending hashtags'
+    });
+  }
+});
+
 export default router;

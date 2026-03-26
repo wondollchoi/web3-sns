@@ -1,182 +1,119 @@
 /**
- * Social Login Services
- * Kakao, Google, Apple 로그인 통합
+ * Social Login Services - Expo Managed (웹 OAuth 방식)
+ * Kakao, Naver, Google, Apple 로그인 통합
+ *
+ * 모든 소셜 로그인은 웹 OAuth + PKCE + 딥링크로 처리
  */
 
 import { Platform } from 'react-native';
-import {
-  login as kakaoLogin,
-  getProfile as getKakaoProfile,
-  KakaoOAuthToken,
-  KakaoProfile,
-} from '@react-native-seoul/kakao-login';
-import {
-  login as naverLogin,
-  logout as naverLogout,
-  getProfile as getNaverProfile,
-  NaverLoginResponse,
-} from '@react-native-seoul/naver-login';
-import {
-  GoogleSignin,
-  statusCodes,
-  User as GoogleUser,
-} from '@react-native-google-signin/google-signin';
+import * as AuthSession from 'expo-auth-session';
+import * as Crypto from 'expo-crypto';
 import * as AppleAuthentication from 'expo-apple-authentication';
 
 // ============================================
-// Kakao Login
+// 공통 설정
 // ============================================
 
-export interface KakaoLoginResult {
-  accessToken: string;
-  profile?: KakaoProfile;
-}
-
 /**
- * 카카오 로그인 초기화 (app.json에서 네이티브 앱 키 설정 필요)
+ * Redirect URI 생성 (앱으로 돌아오기 위한 딥링크)
  */
-export const initKakaoLogin = async () => {
-  // Kakao SDK는 네이티브에서 자동 초기화됨
-  console.log('Kakao Login SDK initialized');
+export const getRedirectUri = () => {
+  return AuthSession.makeRedirectUri({
+    scheme: 'wdb',
+    path: 'auth',
+  });
 };
 
 /**
- * 카카오 로그인 실행
+ * PKCE Code Verifier & Challenge 생성 (보안 강화)
  */
-export const loginWithKakao = async (): Promise<KakaoLoginResult> => {
-  try {
-    // 카카오톡으로 로그인 시도
-    const token: KakaoOAuthToken = await kakaoLogin();
+export const generatePKCE = async () => {
+  const codeVerifier = AuthSession.generateCodeVerifier(128);
+  const codeChallenge = await Crypto.digestStringAsync(
+    Crypto.CryptoDigestAlgorithm.SHA256,
+    codeVerifier,
+    { encoding: Crypto.CryptoEncoding.BASE64 }
+  );
+  // URL-safe Base64
+  const codeChallengeUrl = codeChallenge
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=/g, '');
 
-    // 사용자 프로필 가져오기 (선택사항)
-    const profile = await getKakaoProfile();
-
-    return {
-      accessToken: token.accessToken,
-      profile,
-    };
-  } catch (error: any) {
-    console.error('Kakao login error:', error);
-    throw new Error(error.message || 'Kakao login failed');
-  }
-};
-
-// ============================================
-// Naver Login
-// ============================================
-
-export interface NaverLoginResult {
-  accessToken: string;
-  refreshToken: string;
-  profile?: any;
-}
-
-/**
- * 네이버 로그인 실행
- */
-export const loginWithNaver = async (): Promise<NaverLoginResult> => {
-  try {
-    // 네이버 로그인
-    const result: NaverLoginResponse = await naverLogin();
-
-    // 사용자 프로필 가져오기 (선택사항)
-    const profile = await getNaverProfile(result.accessToken);
-
-    return {
-      accessToken: result.accessToken,
-      refreshToken: result.refreshToken,
-      profile,
-    };
-  } catch (error: any) {
-    console.error('Naver login error:', error);
-    throw new Error(error.message || 'Naver login failed');
-  }
+  return { codeVerifier, codeChallenge: codeChallengeUrl };
 };
 
 /**
- * 네이버 로그아웃
+ * Random State 생성 (CSRF 방지)
  */
-export const logoutNaver = async () => {
-  try {
-    await naverLogout();
-  } catch (error) {
-    console.error('Naver logout error:', error);
-  }
+export const generateState = () => {
+  return Math.random().toString(36).substring(7) + Date.now().toString(36);
 };
 
 // ============================================
-// Google Sign-In
+// Google Sign-In (expo-auth-session)
 // ============================================
 
 export interface GoogleLoginResult {
-  idToken: string;
-  user: GoogleUser;
+  code?: string;
+  idToken?: string;
+  accessToken?: string;
 }
 
 /**
- * Google Sign-In 초기화
- * Web Client ID는 Google Cloud Console에서 발급받아야 함
+ * Google OAuth 설정
+ * TODO: Google Cloud Console에서 OAuth 2.0 클라이언트 ID 발급
+ * - 앱 유형: iOS (또는 Android)
+ * - 번들 ID: com.wdb.mobile
+ * - 승인된 리디렉션 URI: wdb://auth
  */
-export const initGoogleSignIn = () => {
-  try {
-    GoogleSignin.configure({
-      webClientId: 'YOUR_WEB_CLIENT_ID.apps.googleusercontent.com', // TODO: Google Cloud Console에서 발급
-      offlineAccess: true,
-      hostedDomain: '',
-      forceCodeForRefreshToken: true,
-    });
-    console.log('Google Sign-In SDK initialized');
-  } catch (error) {
-    console.warn('Google Sign-In not available (requires dev build):', error);
-  }
+const GOOGLE_CONFIG = {
+  clientId: 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com',
+  redirectUri: getRedirectUri(),
+  scopes: ['openid', 'profile', 'email'],
 };
 
 /**
- * Google 로그인 실행
+ * Google 로그인 (Authorization Code 방식)
  */
 export const loginWithGoogle = async (): Promise<GoogleLoginResult> => {
   try {
-    // Google Play Services 확인
-    await GoogleSignin.hasPlayServices();
+    const { codeVerifier, codeChallenge } = await generatePKCE();
+    const state = generateState();
 
-    // Google 로그인
-    const userInfo = await GoogleSignin.signIn();
+    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
+      client_id: GOOGLE_CONFIG.clientId,
+      redirect_uri: GOOGLE_CONFIG.redirectUri,
+      response_type: 'code',
+      scope: GOOGLE_CONFIG.scopes.join(' '),
+      state: state,
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
+    })}`;
 
-    // ID Token 가져오기
-    const tokens = await GoogleSignin.getTokens();
+    const result = await AuthSession.startAsync({
+      authUrl,
+      returnUrl: GOOGLE_CONFIG.redirectUri,
+    });
 
-    return {
-      idToken: tokens.idToken,
-      user: userInfo,
-    };
+    if (result.type === 'success' && result.params.code) {
+      // 서버로 code + codeVerifier 전송 → 서버에서 토큰 교환
+      return {
+        code: result.params.code,
+      };
+    } else if (result.type === 'cancel') {
+      throw new Error('Google login cancelled');
+    } else {
+      throw new Error('Google login failed');
+    }
   } catch (error: any) {
     console.error('Google login error:', error);
-
-    if (error.code === statusCodes.SIGN_IN_CANCELLED) {
-      throw new Error('Google login cancelled');
-    } else if (error.code === statusCodes.IN_PROGRESS) {
-      throw new Error('Google login already in progress');
-    } else if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-      throw new Error('Google Play Services not available');
-    } else {
-      throw new Error(error.message || 'Google login failed');
-    }
-  }
-};
-
-/**
- * Google 로그아웃
- */
-export const logoutGoogle = async () => {
-  try {
-    await GoogleSignin.signOut();
-  } catch (error) {
-    console.error('Google logout error:', error);
+    throw new Error(error.message || 'Google login failed');
   }
 };
 
 // ============================================
-// Apple Sign-In (iOS only)
+// Apple Sign-In (expo-apple-authentication)
 // ============================================
 
 export interface AppleLoginResult {
@@ -198,17 +135,15 @@ export const isAppleSignInAvailable = async (): Promise<boolean> => {
   if (Platform.OS !== 'ios') {
     return false;
   }
-
   try {
     return await AppleAuthentication.isAvailableAsync();
   } catch (error) {
-    console.error('Apple Sign-In check error:', error);
     return false;
   }
 };
 
 /**
- * Apple 로그인 실행 (iOS 13+ only)
+ * Apple 로그인 (네이티브 지원, iOS 13+)
  */
 export const loginWithApple = async (): Promise<AppleLoginResult> => {
   if (Platform.OS !== 'ios') {
@@ -216,7 +151,6 @@ export const loginWithApple = async (): Promise<AppleLoginResult> => {
   }
 
   try {
-    // Apple 로그인 요청
     const credential = await AppleAuthentication.signInAsync({
       requestedScopes: [
         AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
@@ -238,36 +172,142 @@ export const loginWithApple = async (): Promise<AppleLoginResult> => {
         : undefined,
     };
   } catch (error: any) {
-    console.error('Apple login error:', error);
-
     if (error.code === 'ERR_CANCELED') {
       throw new Error('Apple login cancelled');
-    } else {
-      throw new Error(error.message || 'Apple login failed');
     }
+    throw new Error(error.message || 'Apple login failed');
   }
 };
 
 // ============================================
-// Initialize all social logins
+// Kakao Login (웹 OAuth)
+// ============================================
+
+export interface KakaoLoginResult {
+  code: string;
+  state: string;
+}
+
+/**
+ * Kakao OAuth 설정
+ * TODO: Kakao Developers Console에서 REST API 키 발급
+ * - 플랫폼 추가: iOS/Android
+ * - Redirect URI: wdb://auth (등록 필수)
+ */
+const KAKAO_CONFIG = {
+  clientId: 'YOUR_KAKAO_REST_API_KEY',
+  redirectUri: getRedirectUri(),
+};
+
+/**
+ * Kakao 로그인 (웹 OAuth + PKCE)
+ */
+export const loginWithKakao = async (): Promise<KakaoLoginResult> => {
+  try {
+    const { codeVerifier, codeChallenge } = await generatePKCE();
+    const state = generateState();
+
+    const authUrl = `https://kauth.kakao.com/oauth/authorize?${new URLSearchParams({
+      client_id: KAKAO_CONFIG.clientId,
+      redirect_uri: KAKAO_CONFIG.redirectUri,
+      response_type: 'code',
+      state: state,
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
+    })}`;
+
+    const result = await AuthSession.startAsync({
+      authUrl,
+      returnUrl: KAKAO_CONFIG.redirectUri,
+    });
+
+    if (result.type === 'success' && result.params.code) {
+      // 서버로 code + codeVerifier 전송 → 서버에서 토큰 교환 + 유저정보 조회
+      return {
+        code: result.params.code,
+        state: result.params.state || state,
+      };
+    } else if (result.type === 'cancel') {
+      throw new Error('Kakao login cancelled');
+    } else {
+      throw new Error('Kakao login failed');
+    }
+  } catch (error: any) {
+    console.error('Kakao login error:', error);
+    throw new Error(error.message || 'Kakao login failed');
+  }
+};
+
+// ============================================
+// Naver Login (웹 OAuth)
+// ============================================
+
+export interface NaverLoginResult {
+  code: string;
+  state: string;
+}
+
+/**
+ * Naver OAuth 설정
+ * TODO: 네이버 개발자센터에서 클라이언트 ID 발급
+ * - 서비스 환경: 모바일 앱 - iOS/Android
+ * - Callback URL: wdb://auth (등록 필수)
+ */
+const NAVER_CONFIG = {
+  clientId: 'YOUR_NAVER_CLIENT_ID',
+  redirectUri: getRedirectUri(),
+};
+
+/**
+ * Naver 로그인 (웹 OAuth + PKCE)
+ */
+export const loginWithNaver = async (): Promise<NaverLoginResult> => {
+  try {
+    const state = generateState();
+
+    const authUrl = `https://nid.naver.com/oauth2.0/authorize?${new URLSearchParams({
+      client_id: NAVER_CONFIG.clientId,
+      redirect_uri: NAVER_CONFIG.redirectUri,
+      response_type: 'code',
+      state: state,
+    })}`;
+
+    const result = await AuthSession.startAsync({
+      authUrl,
+      returnUrl: NAVER_CONFIG.redirectUri,
+    });
+
+    if (result.type === 'success' && result.params.code) {
+      // 서버로 code + state 전송 → 서버에서 토큰 교환 + 유저정보 조회
+      return {
+        code: result.params.code,
+        state: result.params.state || state,
+      };
+    } else if (result.type === 'cancel') {
+      throw new Error('Naver login cancelled');
+    } else {
+      throw new Error('Naver login failed');
+    }
+  } catch (error: any) {
+    console.error('Naver login error:', error);
+    throw new Error(error.message || 'Naver login failed');
+  }
+};
+
+// ============================================
+// Initialize (필요 시)
 // ============================================
 
 /**
- * 모든 소셜 로그인 SDK 초기화
+ * 소셜 로그인 SDK 초기화 (웹 OAuth는 초기화 불필요)
  */
 export const initializeSocialLogins = async () => {
-  try {
-    await initKakaoLogin();
-    initGoogleSignIn();
+  console.log('Social Login (Web OAuth) ready');
+  console.log('Redirect URI:', getRedirectUri());
 
-    // Apple Sign-In은 iOS에서만 초기화
-    if (Platform.OS === 'ios') {
-      const isAvailable = await isAppleSignInAvailable();
-      console.log('Apple Sign-In available:', isAvailable);
-    }
-
-    console.log('All social login SDKs initialized');
-  } catch (error) {
-    console.error('Social login initialization error:', error);
+  // Apple Sign-In 사용 가능 여부 확인
+  if (Platform.OS === 'ios') {
+    const isAvailable = await isAppleSignInAvailable();
+    console.log('Apple Sign-In available:', isAvailable);
   }
 };

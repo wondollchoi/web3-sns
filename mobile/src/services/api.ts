@@ -107,12 +107,20 @@ export const login = async (data: LoginData): Promise<AuthResponse> => {
 };
 
 /**
- * 카카오 로그인
+ * 소셜 로그인 (Kakao, Naver, Google, Apple)
  */
-export const loginWithKakao = async (accessToken: string): Promise<AuthResponse> => {
-  const response = await apiClient.post<AuthResponse>('/auth/social/kakao', {
-    accessToken,
-  });
+export interface SocialLoginData {
+  code?: string;
+  state?: string;
+  identityToken?: string;
+  authorizationCode?: string;
+}
+
+export const loginWithSocial = async (
+  provider: 'kakao' | 'naver' | 'google' | 'apple',
+  data: SocialLoginData
+): Promise<AuthResponse> => {
+  const response = await apiClient.post<AuthResponse>(`/auth/${provider}/callback`, data);
 
   await AsyncStorage.setItem('auth_token', response.data.token);
 

@@ -80,14 +80,18 @@ model User {
   usdc_balance   Decimal @default(0) @db.Decimal(65, 0)
 
   // Relations
-  bookmarks        Bookmark[]
-  comments         Comment[]
-  follows_given    Follow[]   @relation("UserFollows")
-  follows_received Follow[]   @relation("UserFollowed")
-  likes            PostLike[]
-  posts            Post[]
-  reports_made     Report[]   @relation("ReportMaker")
-  reports_received Report[]   @relation("ReportTarget")
+  bookmarks            Bookmark[]
+  comments             Comment[]
+  follows_given        Follow[]             @relation("UserFollows")
+  follows_received     Follow[]             @relation("UserFollowed")
+  likes                PostLike[]
+  posts                Post[]
+  reports_made         Report[]             @relation("ReportMaker")
+  reports_received     Report[]             @relation("ReportTarget")
+  battle_participants  BattleParticipant[]
+  battle_votes         BattleVote[]
+  point_transactions   PointTransaction[]
+  withdrawals          Withdrawal[]
 
   @@map("users")
 }
@@ -561,4 +565,227 @@ model SmsVerification {
   @@index([phone_number, created_at])
   @@index([expires_at])
   @@map("sms_verifications")
+}
+
+/// *
+///  * 🏆 Weekly Dance Battle 테이블
+///  *
+///  * Phase 0.5: 주간 댄스 배틀 시스템
+///  * - 매주 새로운 배틀 생성
+///  * - 월~금: 참가 기간 (5,000P 참가비)
+///  * - 토~일: 투표 기간
+///  * - 일요일 자정: 결과 발표 및 상금 지급
+model Battle {
+  id           String   @id @default(uuid())
+  week_number  Int      @unique // 배틀 주차 번호 (1, 2, 3...)
+  title        String   @db.VarChar(200) // 예: "Week 1 Dance Battle"
+  description  String? // 배틀 설명
+
+  // 기간 설정
+  start_date   DateTime // 월요일 00:00
+  end_date     DateTime // 일요일 23:59
+  voting_start DateTime // 토요일 00:00
+  voting_end   DateTime // 일요일 23:59
+
+  // 상태
+  status       String   @default("upcoming") @db.VarChar(20) // upcoming, active, voting, ended
+
+  // 참가 정보
+  entry_fee    Int      @default(5000) // 참가 비용 (5,000P)
+
+  // 상금 설정
+  prize_1st    Int      @default(100000) // 1등: 100,000P
+  prize_2nd    Int      @default(50000) // 2등: 50,000P (2명)
+  prize_3rd    Int      @default(30000) // 3등: 30,000P (3명)
+
+  // 통계
+  total_participants Int @default(0)
+  total_votes        Int @default(0)
+  total_prize_pool   Int @default(0) // 총 상금 풀
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  // Relations
+  participants BattleParticipant[]
+  votes        BattleVote[]
+
+  @@index([status, voting_start])
+  @@index([week_number])
+  @@map("battles")
+}
+
+/// *
+///  * 🎬 배틀 참가자 테이블
+///  *
+///  * 각 사용자의 배틀 참가 영상:
+///  * - 한 사용자가 여러 영상으로 참가 가능
+///  * - 각 영상마다 5,000P 참가비 차감
+model BattleParticipant {
+  id         String   @id @default(uuid())
+  battle_id  String
+  user_id    String
+
+  // 영상 정보
+  video_url      String // S3/R2 영상 URL
+  thumbnail_url  String // 썸네일 URL
+  title          String?   @db.VarChar(200)
+  description    String?
+  duration       Int? // 영상 길이 (초)
+
+  // 참가 정보
+  entry_fee_paid Int      @default(5000) // 납부한 참가비
+
+  // 투표 결과
+  like_count     Int      @default(0) // 좋아요 수
+  pass_count     Int      @default(0) // Pass 수
+  total_votes    Int      @default(0) // 총 투표 수
+
+  // 순위 및 상금
+  rank           Int? // 최종 순위 (1, 2, 3...)
+  prize_amount   Int      @default(0) // 받은 상금
+  prize_paid     Boolean  @default(false) // 상금 지급 여부
+  prize_paid_at  DateTime?
+
+  // 상태
+  status         String   @default("active") @db.VarChar(20) // active, disqualified
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  // Relations
+  battle Battle @relation(fields: [battle_id], references: [id])
+  user   User   @relation(fields: [user_id], references: [id])
+  votes  BattleVote[]
+
+  @@index([battle_id, like_count])
+  @@index([user_id, created_at])
+  @@index([battle_id, user_id])
+  @@map("battle_participants")
+}
+
+/// *
+///  * 🗳️ 배틀 투표 테이블
+///  *
+///  * 사용자의 투표 기록:
+///  * - 각 영상에 대해 Like 또는 Pass
+///  * - 투표 참여 시 500P 보너스
+model BattleVote {
+  id             String   @id @default(uuid())
+  battle_id      String
+  participant_id String // 투표 대상 영상
+  voter_id       String // 투표한 사용자
+
+  vote_type      String   @db.VarChar(10) // 'like' or 'pass'
+
+  // 보너스
+  bonus_earned   Int      @default(500) // 투표 참여 보너스
+  bonus_paid     Boolean  @default(false)
+
+  created_at DateTime @default(now())
+
+  // Relations
+  battle      Battle            @relation(fields: [battle_id], references: [id])
+  participant BattleParticipant @relation(fields: [participant_id], references: [id])
+  voter       User              @relation(fields: [voter_id], references: [id])
+
+  @@unique([battle_id, participant_id, voter_id]) // 중복 투표 방지
+  @@index([voter_id, battle_id])
+  @@index([participant_id, vote_type])
+  @@map("battle_votes")
+}
+
+/// *
+///  * 💰 포인트 거래 내역 테이블
+///  *
+///  * Phase 0.5: 포인트 시스템 거래 기록
+///  * - 참가비, 상금, 출금, 충전 등 모든 포인트 이동
+model PointTransaction {
+  id          String   @id @default(uuid())
+  user_id     String
+
+  // 거래 정보
+  type        String   @db.VarChar(50) // battle_entry_fee, battle_prize, signup_bonus, voting_bonus, withdrawal, deposit
+  amount      Int // 양수: 입금, 음수: 출금
+  description String
+
+  // 관련 정보
+  related_battle_id      String?
+  related_participant_id String?
+  related_withdrawal_id  String?
+
+  // 잔액 스냅샷
+  balance_before Int
+  balance_after  Int
+
+  // 상태
+  status      String   @default("completed") @db.VarChar(20) // pending, completed, failed, refunded
+
+  created_at DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [user_id], references: [id])
+
+  @@index([user_id, created_at])
+  @@index([type, created_at])
+  @@index([status])
+  @@map("point_transactions")
+}
+
+/// *
+///  * 🏦 출금 신청 테이블
+///  *
+///  * Phase 0.5: 포인트 → 현금 출금 시스템
+///  * - 최소 출금: 50,000P
+///  * - 수수료: 3%
+///  * - 처리 기간: 영업일 기준 3-5일
+model Withdrawal {
+  id             String   @id @default(uuid())
+  user_id        String
+
+  // 출금 금액
+  amount         Int // 신청 포인트
+  fee            Int // 수수료 (3%)
+  actual_amount  Int // 실제 입금액 (amount - fee)
+
+  // 은행 정보
+  bank_name      String   @db.VarChar(100)
+  account_number String   @db.VarChar(100)
+  account_holder String   @db.VarChar(100)
+
+  // 상태
+  status         String   @default("pending") @db.VarChar(20) // pending, processing, completed, rejected, cancelled
+
+  // 처리 정보
+  admin_note     String? // 관리자 메모
+  processed_by   String? // 처리한 관리자 ID
+  processed_at   DateTime?
+
+  // 거래 추적
+  transaction_id String? // 은행 거래 ID
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  // Relations
+  user User @relation(fields: [user_id], references: [id])
+
+  @@index([user_id, created_at])
+  @@index([status, created_at])
+  @@map("withdrawals")
+}
+
+/// *
+///  * 🔍 해시태그 통계 테이블
+///  *
+///  * 검색용 해시태그 통계:
+///  * - 인기 해시태그 추적
+model HashtagStats {
+  id         String   @id @default(uuid())
+  tag        String   @unique @db.VarChar(100)
+  post_count Int      @default(0)
+  updated_at DateTime @updatedAt
+
+  @@index([post_count])
+  @@map("hashtag_stats")
 }

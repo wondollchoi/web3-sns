@@ -18,13 +18,20 @@ interface User {
   pointsBalance: number;
 }
 
+interface SocialLoginData {
+  code?: string;
+  state?: string;
+  identityToken?: string;
+  authorizationCode?: string;
+}
+
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (data: api.RegisterData) => Promise<void>;
-  loginWithKakao: (accessToken: string) => Promise<void>;
+  loginWithSocial: (provider: 'kakao' | 'naver' | 'google' | 'apple', data: SocialLoginData) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -72,9 +79,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const loginWithKakao = async (accessToken: string) => {
+  const loginWithSocial = async (
+    provider: 'kakao' | 'naver' | 'google' | 'apple',
+    data: SocialLoginData
+  ) => {
     try {
-      const response = await api.loginWithKakao(accessToken);
+      const response = await api.loginWithSocial(provider, data);
+      await AsyncStorage.setItem('auth_token', response.token);
       setUser(response.user);
     } catch (error) {
       throw error;
@@ -98,7 +109,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         isAuthenticated: !!user,
         login,
         register,
-        loginWithKakao,
+        loginWithSocial,
         logout,
       }}
     >
